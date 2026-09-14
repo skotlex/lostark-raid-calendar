@@ -15,9 +15,9 @@ const ICON_PROPS = {
   "aria-hidden": true,
 } as const;
 
-function CloseIcon() {
+function CloseIcon({ className = ICON_PROPS.className }: { className?: string }) {
   return (
-    <svg {...ICON_PROPS} strokeWidth={2}>
+    <svg {...ICON_PROPS} className={className} strokeWidth={2}>
       <path d="M6.5 6.5 17.5 17.5" />
       <path d="M17.5 6.5 6.5 17.5" />
     </svg>
@@ -84,8 +84,21 @@ export function QuickMenu() {
           aria-label="경매 분배금 계산기"
           className="absolute bottom-full right-0 mb-2 w-80 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-lg border border-border bg-surface shadow-lg"
         >
-          <div className="border-b border-border px-3 py-2 text-sm font-semibold text-text">
-            경매 분배금 계산기
+          {/*
+            머리줄에도 닫기를 둔다. 아래 둥근 버튼이 같은 일을 하지만 창에서 눈을 떼고
+            화면 구석까지 손을 옮겨야 하고, 닫혔을 때와 모양이 달라 닫기인 줄 모르기 쉽다.
+          */}
+          <div className="flex items-center justify-between border-b border-border py-1.5 pl-3 pr-1.5">
+            <span className="text-sm font-semibold text-text">경매 분배금 계산기</span>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="경매 분배금 계산기 닫기"
+              title="닫기"
+              className="flex size-7 items-center justify-center rounded text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+            >
+              <CloseIcon className="size-4" />
+            </button>
           </div>
           <AuctionCalculator />
         </div>
