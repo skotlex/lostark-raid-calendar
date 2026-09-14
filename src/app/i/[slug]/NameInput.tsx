@@ -172,6 +172,13 @@ export function NameInput({
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  /**
+   * 넣고 나서 목록을 다시 열 것인가. 후보를 골라 넣었고 손이 아직 칸에 있을 때만 참이다.
+   *
+   * ref가 아니라 state다. 읽는 곳이 렌더 중(아래 `resetOn`)이라 ref로 두면 그 값이
+   * 화면에 반영되지 않을 수 있다.
+   */
+  const [reopen, setReopen] = useState(false);
   const listId = useId();
   /** 후보 목록의 화면 좌표. 아직 재기 전이면 null이다 */
   const [box, setBox] = useState<{ left: number; top: number } | null>(null);
@@ -189,7 +196,24 @@ export function NameInput({
   const [lastReset, setLastReset] = useState(resetOn);
   if (resetOn !== lastReset) {
     setLastReset(resetOn);
-    if (resetOn && value !== "") setValue("");
+    if (resetOn) {
+      if (value !== "") setValue("");
+      /*
+       * 후보를 골라 넣었으면 목록을 다시 연다.
+       *
+       * 미정 원정대 줄은 넣고 나도 같은 칸이 그대로 남아(추가 열이 한 칸 옆으로
+       * 옮겨 앉을 뿐) 손이 계속 거기 있다. 그런데 `choose`가 목록을 닫아둔 채라
+       * 커서만 깜빡이고 아무것도 안 뜬다 — 한 원정대에 여러 캐릭터를 잇달아 넣는
+       * 자리인데 매번 칸을 다시 눌러야 했다.
+       *
+       * 이름을 끝까지 치고 엔터를 친 경우는 목록이 닫힌 적이 없어 그냥 다시 뜬다.
+       * 여기서 맞추는 것은 **골라서 넣은 쪽만 다르게 굴던 것**이다.
+       */
+      if (reopen) {
+        setReopen(false);
+        setOpen(true);
+      }
+    }
   }
 
   /*
@@ -280,6 +304,8 @@ export function NameInput({
     setValue(picked);
     setOpen(false);
     setActive(-1);
+    // 넣고 나서 이 칸이 그대로 남으면 목록을 다시 연다(위의 resetOn).
+    setReopen(true);
     // 값이 state로 반영된 뒤 제출되도록 다음 프레임으로 미룬다.
     requestAnimationFrame(() => inputRef.current?.form?.requestSubmit());
   }
@@ -358,6 +384,9 @@ export function NameInput({
         onBlur={() =>
           setTimeout(() => {
             setOpen(false);
+            // 칸을 떠났으면 넣기가 끝나도 목록을 되살리지 않는다. 손이 없는 칸에
+            // 목록만 떠 있으면 아래를 가릴 뿐이다.
+            setReopen(false);
             onCancel?.();
           }, 120)
         }
