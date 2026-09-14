@@ -5,6 +5,7 @@ import { NEW_SEAT } from "@/lib/positions";
 import { synergyLabel, type SynergyKind } from "@/lib/synergy";
 
 import { Cell } from "./Cell";
+import { LanePin } from "./LanePin";
 import { SlotHeader } from "./SlotHeader";
 
 /**
@@ -124,10 +125,12 @@ function RosterLanes({
       {lanes.map((lane) => (
         <div key={lane.key}>
           {/* 파티 줄의 시너지 칩과 같은 높이라야 보기를 오갈 때 줄 간격이 그대로다. */}
-          <div className="mb-1 flex min-h-[1.35rem] flex-wrap items-baseline gap-x-2 text-xs">
+          <div className="mb-1 flex min-h-[1.35rem] flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span className="font-medium text-text">{lane.label}</span>
             {lane.owner && <span className="text-text-faint">{lane.owner}</span>}
             <span className="text-text-faint tabular">{lane.cells.length}명</span>
+            {/* 미정의 전원 고정은 원정대 줄에 붙는다(LanePin). */}
+            {editable && <LanePin slug={slug} slotId={slot.id} week={week} lane={lane} />}
           </div>
 
           <div className="grid grid-cols-4 gap-1.5 sm:gap-2">

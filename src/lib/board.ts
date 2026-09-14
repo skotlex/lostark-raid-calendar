@@ -91,12 +91,21 @@ export interface RosterLaneView {
   key: string;
   /** 자동완성이 아무것도 안 쳤을 때 이 원정대 캐릭터를 먼저 권한다(NameInput) */
   rosterId: string | null;
+  /**
+   * 원정대가 없는 줄을 가르는 값. 전원 고정이 이 줄만 집는 데 쓴다(setLanePinned).
+   *
+   * `rosterId`가 있으면 그쪽이 먼저다 — 한 사람이 계정을 여럿 가질 수 있어 사람으로
+   * 집으면 옆 원정대까지 함께 꽂힌다.
+   */
+  memberId: string | null;
   /** 원정대 이름. 원정대가 없으면 `원정대 미지정`·`소속 없음` */
   label: string;
   /** 누구의 원정대인가. 소속이 없으면 null */
   owner: string | null;
   /** 보고 있는 사람의 원정대인가. 맨 위에 선다 */
   mine: boolean;
+  /** 이 줄이 통째로 다음 주로 넘어가는가. 줄의 자리 핀이 모두 꽂혀 있으면 참이다 */
+  pinned: boolean;
   cells: CellView[];
 }
 
@@ -537,14 +546,18 @@ function rosterLanes(cells: CellView[], viewerMemberId: string | null): RosterLa
       lane = {
         key,
         rosterId: character.rosterId,
+        memberId: character.memberId,
         label:
           character.rosterLabel ?? (character.memberId ? "원정대 미지정" : "소속 없음"),
         owner: character.memberLabel,
         mine: viewerMemberId !== null && character.memberId === viewerMemberId,
+        pinned: true,
         cells: [],
       };
       lanes.set(key, lane);
     }
+    // 하나라도 빠져 있으면 "전원"이 아니다. 자리 핀과 토글이 갈리지 않게 여기서 센다.
+    if (!cell.pinned) lane.pinned = false;
     lane.cells.push(cell);
   }
 
@@ -977,6 +990,77 @@ export async function setPinned(params: {
       actorLabel: actorLabel ?? null,
       action: "pin",
       detail: { position, pinned, raid: slot.label },
+    },
+  });
+}
+
+/**
+ * 원정대 단위 고정. **미정 슬롯의 전원 고정이다.**
+ *
+ * 요일이 있는 슬롯은 슬롯 하나가 곧 한 공대라 전원 고정도 슬롯에 붙는다
+ * (`RaidSlot.keepRoster`). 미정은 한 슬롯에 **여러 원정대가 각자 도는 레이드**라
+ * 그 단위가 맞지 않는다 — 슬롯으로 켜면 남의 원정대까지 함께 꽂히고, 내 원정대만
+ * 매주 들고 가려는데 그럴 방법이 없다.
+ *
+ * **새 칸을 만들지 않고 자리 핀을 그대로 쓴다.** 줄에 서 있는 자리 전부를 꽂고 뺀다.
+ * 저장하는 값이 하나뿐이라 토글과 칸 표시가 어긋날 수 없고, 승계도 이미 자리 핀을
+ * 보고 있어(carryOver) 손댈 것이 없다. "이 줄이 켜졌나"는 자리 핀에서 읽는다
+ * (RosterLaneView.pinned).
+ *
+ * 나중에 이 줄에 한 명을 더 넣으면 그 자리는 안 꽂힌 채로 들어와 토글이 저절로
+ * 꺼진다. 자리 하나를 풀면 전원 고정이 꺼지는 것과 같은 이야기다(setPinned).
+ */
+export async function setLanePinned(params: {
+  instanceId: string;
+  slotId: string;
+  weekStart: Date;
+  /** 줄의 원정대. 없으면 `memberId`로 가른다 */
+  rosterId: string | null;
+  /** 원정대가 없는 줄의 주인. 둘 다 없으면 소속 없는 줄이다 */
+  memberId: string | null;
+  pinned: boolean;
+  actorLabel?: string | null;
+}): Promise<void> {
+  const { instanceId, slotId, weekStart, rosterId, memberId, pinned, actorLabel } = params;
+  const slot = await requireSlot(instanceId, slotId);
+  requireEditable(weekStart, slot.dayOfWeek);
+
+  /*
+   * 줄을 고르는 조건은 화면이 줄을 가르는 규칙 그대로다(rosterLanes).
+   *
+   * 원정대가 있으면 그것만 본다. 사람까지 함께 보면 소속이 아직 안 붙은 캐릭터가
+   * 같은 사람 것이라는 이유로 남의 줄에서 함께 꽂힌다.
+   */
+  const character = rosterId ? { rosterId } : { rosterId: null, memberId };
+
+  const result = await prisma.assignment.updateMany({
+    where: { slotId, weekStart, character },
+    data: { pinned },
+  });
+  if (result.count === 0) return;
+
+  /*
+   * 한 줄이라도 풀리면 슬롯의 "전원 고정"도 아니다(setPinned와 같은 이유).
+   *
+   * 미정 슬롯에는 그 토글을 내걸지 않지만, 요일을 미정으로 옮기기 전에 켜 둔 값이
+   * 남아 있을 수 있다. 그대로 두면 방금 푼 줄이 승계에서 되살아나 푼 사람이 왜
+   * 안 풀렸는지 알 길이 없다.
+   */
+  if (!pinned && slot.keepRoster) {
+    await prisma.raidSlot.updateMany({
+      where: { id: slotId, instanceId },
+      data: { keepRoster: false },
+    });
+  }
+
+  await prisma.changeLog.create({
+    data: {
+      instanceId,
+      weekStart,
+      slotId,
+      actorLabel: actorLabel ?? null,
+      action: "lane_pin",
+      detail: { pinned, count: result.count, raid: slot.label },
     },
   });
 }

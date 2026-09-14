@@ -102,6 +102,13 @@ function describe(action: string, detail: Detail): string {
     }
     case "pin":
       return `${join(raid, seat(detail))} 자리 ${detail.pinned ? "고정" : "고정 해제"}`;
+    case "lane_pin": {
+      // 원정대 이름을 적지 않는다. 그 줄이 누구 것인지는 지금 화면이 알고, 기록에
+      // 박아 두면 나중에 원정대 이름을 고쳤을 때 옛 이름으로 남는다(CLAUDE.md 4).
+      const count = typeof detail.count === "number" ? detail.count : 0;
+      const head = `${raid} 원정대 ${detail.pinned ? "전원 고정" : "전원 고정 해제"}`;
+      return count > 0 ? `${head} (${count}자리)` : head;
+    }
     case "slot_create":
       return `요일표에 ${raid} 추가`;
     case "slot_update":
@@ -149,6 +156,7 @@ const ACTIONS = [
   "move",
   "swap",
   "pin",
+  "lane_pin",
   "slot_create",
   "slot_update",
   "slot_archive",

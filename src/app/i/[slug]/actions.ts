@@ -2,7 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 
-import { BoardError, assignByName, moveAssignment, setPinned, unassign } from "@/lib/board";
+import {
+  BoardError,
+  assignByName,
+  moveAssignment,
+  setLanePinned,
+  setPinned,
+  unassign,
+} from "@/lib/board";
 import { findInstance } from "@/lib/instance";
 import { type Session, requireSession } from "@/lib/session";
 import { SlotError, setKeepRoster } from "@/lib/slots";
@@ -143,6 +150,34 @@ export async function pinAction(_prev: CellState, formData: FormData): Promise<C
       actorLabel: session.label,
     });
     revalidatePath(`/i/${slug}`);
+    return ok();
+  } catch (error) {
+    return { status: "error", message: toMessage(error) };
+  }
+}
+
+/**
+ * 원정대 단위 고정. **미정 슬롯의 전원 고정이다**(board.ts의 setLanePinned).
+ *
+ * 어느 줄인지는 원정대와 사람으로 보낸다. 화면이 쓰는 줄 키(`member:...`)를 그대로
+ * 보내면 서버가 그 글자를 다시 갈라야 하고, 형식이 갈리는 순간 엉뚱한 줄이 꽂힌다.
+ */
+export async function lanePinAction(_prev: CellState, formData: FormData): Promise<CellState> {
+  const slug = String(formData.get("slug") ?? "");
+
+  try {
+    const { instanceId, session } = await authorize(slug);
+    await setLanePinned({
+      instanceId,
+      slotId: String(formData.get("slotId") ?? ""),
+      weekStart: parseWeekParam(String(formData.get("week") ?? "")),
+      rosterId: String(formData.get("rosterId") ?? "") || null,
+      memberId: String(formData.get("memberId") ?? "") || null,
+      pinned: formData.get("pinned") === "true",
+      actorLabel: session.label,
+    });
+    revalidatePath(`/i/${slug}`);
+    revalidatePath(`/i/${slug}/pinned`);
     return ok();
   } catch (error) {
     return { status: "error", message: toMessage(error) };

@@ -15,6 +15,7 @@ import { classEmblem } from "@/lib/classEmblems";
 import { NEW_SEAT, positionLabel } from "@/lib/positions";
 import { getSynergies, synergyLabel } from "@/lib/synergy";
 
+import { LanePin } from "./LanePin";
 import { NameInput } from "./NameInput";
 import { useBubble, useReveal } from "./Reveal";
 import { presenceColor, useCellViewers, useFocusReport } from "./Presence";
@@ -104,10 +105,10 @@ export function CompactSlot({
 }
 
 /**
- * 표의 한 열.
+ * 사람이 서는 열.
  *
- * 파티 표는 자리 그대로지만 미정 표는 끝에 "추가" 열이 붙고, 넷을 못 채운 표는 남는 열을
- * 사선으로 덮는다(`null`). 같은 표 하나로 둘을 그리려고 열마다 필요한 것을 들고 다닌다.
+ * 파티 표는 자리 그대로지만 미정 표는 끝에 "추가" 열이 붙는다. 같은 표 하나로 둘을
+ * 그리려고 열마다 필요한 것을 들고 다닌다.
  */
 interface FilledSeat {
   cell: CellView;
@@ -119,6 +120,7 @@ interface FilledSeat {
   presenceKey?: string;
 }
 
+/** 표의 한 열. 넷을 못 채운 표는 남는 열이 `null`이고 사선이 된다(VoidCell). */
 type Seat = FilledSeat | null;
 
 function partySeats(party: PartyView): Seat[] {
@@ -171,11 +173,18 @@ function RosterTables({
   lanes: RosterLaneView[];
   editable: boolean;
 }) {
-  const groups: { key: string; label: string | null; owner: string | null; seats: Seat[] }[] =
-    lanes.map((lane) => ({
+  const groups: {
+    key: string;
+    label: string | null;
+    owner: string | null;
+    /** 전원 고정이 이 줄을 집는다. 아래 `다른 원정대`에는 없다 */
+    lane: RosterLaneView | null;
+    seats: Seat[];
+  }[] = lanes.map((lane) => ({
       key: lane.key,
       label: lane.label,
       owner: lane.owner,
+      lane,
       seats: [
         ...lane.cells.map((cell) => ({ cell, label: "" })),
         ...(editable
@@ -197,6 +206,7 @@ function RosterTables({
       key: "other",
       label: lanes.length > 0 ? "다른 원정대" : null,
       owner: null,
+      lane: null,
       seats: [{ cell: addCell, label: "추가", presenceKey: `${NEW_SEAT}:other` }],
     });
   }
@@ -219,13 +229,17 @@ function RosterTables({
         return (
           <div key={group.key} className={g > 0 ? "border-t border-border" : undefined}>
             {group.label && (
-              <div className="flex flex-wrap items-baseline gap-x-2 border-b border-border px-3 py-1 text-xs">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-1 text-xs">
                 <span className="font-medium text-text">{group.label}</span>
                 {group.owner && <span className="text-text-faint">{group.owner}</span>}
                 {group.key !== "other" && (
                   <span className="text-text-faint tabular">
                     {group.seats.filter((s) => s?.cell.character).length}명
                   </span>
+                )}
+                {/* 미정의 전원 고정은 원정대 줄에 붙는다(LanePin). */}
+                {editable && group.lane && (
+                  <LanePin slug={slug} slotId={slot.id} week={week} lane={group.lane} />
                 )}
               </div>
             )}

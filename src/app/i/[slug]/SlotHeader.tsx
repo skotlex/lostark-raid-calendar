@@ -99,7 +99,14 @@ export function SlotHeader({
           </span>
         )}
 
-        {editable && (
+        {/*
+          미정에는 레이드 단위 전원 고정을 내걸지 않는다.
+
+          이 슬롯 하나에 **여러 원정대가 각자 도는 레이드**가 담긴다(CLAUDE.md 2-1).
+          레이드로 켜면 남의 원정대까지 함께 꽂히고, 정작 내 원정대만 매주 들고 가려는
+          사람은 그럴 방법이 없다. 대신 원정대 줄마다 토글이 선다(SlotCard·CompactSlot).
+        */}
+        {editable && !isUndecided(slot.dayOfWeek) && (
           <form action={toggleKeep} className="ml-auto">
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="slotId" value={slot.id} />
@@ -113,7 +120,8 @@ export function SlotHeader({
                   ? "다음 주에 인원이 비워집니다"
                   : "이 공대 전원을 매주 그대로 유지합니다"
               }
-              className={`flex items-center gap-1 rounded border px-2 py-0.5 text-xs transition-colors ${
+              // leading-none이 있어야 글자가 가운데에 선다(LanePin의 같은 자리).
+              className={`flex items-center gap-1 rounded border px-2 py-1 text-xs leading-none transition-colors ${
                 slot.keepRoster
                   ? "border-accent/50 bg-accent/15 text-accent"
                   : "border-border text-text-faint hover:text-text"
