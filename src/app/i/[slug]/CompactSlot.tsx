@@ -130,25 +130,39 @@ function partySeats(party: PartyView): Seat[] {
 /**
  * 표의 남는 열.
  *
- * **여럿을 한 칸으로 합쳐 그린다.** 사선은 "여기는 자리가 아니다"라는 뜻 하나인데 열마다
- * 나눠 그리면 그 사이에 칸 경계가 서서, 미정 원정대가 넷을 못 채웠을 때 빈 표가 여럿
- * 있는 것처럼 읽힌다.
+ * **가로 세로로 모두 합쳐 한 칸으로 그린다.** 사선은 "여기는 자리가 아니다"라는 뜻
+ * 하나인데 칸마다 나눠 그리면 그 사이에 경계가 서서, 미정 원정대가 넷을 못 채웠을 때
+ * 빈 표가 여럿 있는 것처럼 읽힌다. 열만 합쳤더니 이번에는 줄마다 가로선이 남았다.
  *
- * 열 폭은 그대로다 — 폭을 정하지 않은 열은 fixed 레이아웃이 남는 자리를 똑같이 나눠
- * 갖고, 합친 칸은 그 몫을 함께 받는다.
+ * 무늬를 잇는 것이 선을 지우는 것만으로는 안 되기 때문이기도 하다. 사선은 칸마다 제
+ * 상자 한가운데에서 다시 시작해서, 선을 지워도 칸이 갈려 있으면 무늬가 층층이 어긋난다.
+ *
+ * 머리글과 몸통은 합칠 수 없어(rowspan이 thead를 넘지 못한다) 둘로 남는다. 그 경계는
+ * 표의 다른 열에도 선이 서는 자리라 오히려 맞아 보인다.
+ *
+ * 칸 크기는 그대로다 — 폭도 높이도 정하지 않은 칸은 남는 자리를 똑같이 나눠 갖고,
+ * 합친 칸은 그 몫을 함께 받는다.
  */
-function VoidCell({ span, head }: { span: number; head?: boolean }) {
+function VoidCell({ span, rows, head }: { span: number; rows?: number; head?: boolean }) {
   if (span <= 0) return null;
 
   return head ? (
     <th className="board-head board-void" colSpan={span} aria-hidden />
   ) : (
-    <td className="board-cell board-void" colSpan={span} aria-hidden />
+    <td className="board-cell board-void" colSpan={span} rowSpan={rows} aria-hidden />
   );
 }
 
 /** 표 하나에 넷. 파티 표와 같은 격자라야 위아래 레이드의 칸이 같은 폭으로 선다. */
 const TABLE_SEATS = 4;
+
+/**
+ * 몸통의 줄 수 — 캐릭터·클래스·템레벨·전투력·시너지.
+ *
+ * 남는 열이 이만큼을 한 칸으로 덮는다(VoidCell). 줄을 늘리거나 줄이면 여기도 고친다 —
+ * 모자라면 사선이 중간에 끊기고, 넘치면 표가 한 줄 길어진다.
+ */
+const BODY_ROWS = 5;
 
 /**
  * 미정 슬롯 — 원정대마다 표를 늘어놓는다.
@@ -357,31 +371,24 @@ function SeatTable({
                 editable={editable}
               />
             ))}
-            <VoidCell span={voids} />
+            {/* 몸통의 남는 칸은 여기 하나가 통째로 덮는다. 아래 줄들은 그리지 않는다. */}
+            <VoidCell span={voids} rows={BODY_ROWS} />
           </tr>
 
           <Row
             label="클래스"
             seats={filled}
-            voids={voids}
             text={(c) => c.character?.className ?? ""}
             render={(c) => <ClassName cell={c} />}
           />
-          <Row
-            label="템레벨"
-            seats={filled}
-            voids={voids}
-            text={(c) => format(c.character?.itemLevel)}
-            tabular
-          />
+          <Row label="템레벨" seats={filled} text={(c) => format(c.character?.itemLevel)} tabular />
           <Row
             label="전투력"
             seats={filled}
-            voids={voids}
             text={(c) => format(c.character?.combatPower)}
             tabular
           />
-          <Row label="시너지" seats={filled} voids={voids} text={synergyText} />
+          <Row label="시너지" seats={filled} text={synergyText} />
         </tbody>
       </table>
     </div>
@@ -402,18 +409,21 @@ function synergyText(cell: CellView): string {
     .join(", ");
 }
 
+/**
+ * 값 한 줄.
+ *
+ * **남는 열을 그리지 않는다.** 첫 줄(캐릭터)의 칸 하나가 몸통을 통째로 덮고 있어
+ * 여기서 또 그리면 칸이 밀려 표가 어긋난다(VoidCell).
+ */
 function Row({
   label,
   seats,
-  voids,
   text,
   render,
   tabular,
 }: {
   label: string;
   seats: FilledSeat[];
-  /** 뒤에 붙는 남는 열 수. 한 칸으로 합쳐 그린다(VoidCell) */
-  voids: number;
   /** 칸에 들어가는 글자 전체. 잘렸을 때 말풍선이 이걸 띄운다 */
   text: (cell: CellView) => string;
   /** 대부분은 글자 그대로지만 클래스 줄만 문장 아이콘을 함께 그린다 */
@@ -431,7 +441,6 @@ function Row({
           render={render ? render(seat.cell) : undefined}
         />
       ))}
-      <VoidCell span={voids} />
     </tr>
   );
 }
