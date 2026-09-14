@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -273,30 +274,44 @@ export function NameInput({
     const top = below + height > window.innerHeight - MARGIN && above > MARGIN ? above : below;
 
     const right = Math.max(window.innerWidth - MARGIN - width, MARGIN);
-    setBox({ left: Math.min(Math.max(anchor.left, MARGIN), right), top });
+    const left = Math.min(Math.max(anchor.left, MARGIN), right);
+
+    // 안 움직였으면 그대로 둔다. 렌더마다 재는 훅이라(아래) 값을 매번 새로 담으면
+    // 그 자체가 다음 렌더를 부른다.
+    setBox((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
   }, []);
 
   /*
-   * 그리기 전에 자리를 잡는다. 페인트 뒤에 옮기면 목록이 왼쪽 위에서 미끄러져 온다.
+   * 그리기 전에, 그리고 **렌더마다** 자리를 잡는다.
    *
-   * 친 글자에 따라 줄 수가 달라지므로 후보가 바뀔 때도 다시 잰다. 스크롤을 캡처로
-   * 듣는 이유는 본문이 화면이 아니라 상자 안에서 굴러(MainScroll) 이벤트가 위로
-   * 올라오지 않기 때문이다.
+   * 페인트 뒤에 옮기면 목록이 왼쪽 위에서 미끄러져 온다. 의존 목록을 두지 않는 이유는
+   * 칸이 움직이는 이유가 이 컴포넌트 바깥에 있기 때문이다 — 미정 원정대 줄에 한 명을
+   * 넣으면 그 캐릭터의 원정대 줄이 위에 새로 서면서 아래의 `다른 원정대` 칸이 통째로
+   * 밀린다. 목록은 화면 기준(fixed)이라 따라가지 않고 엉뚱한 자리에 떠 있었다.
    *
-   * **닫을 때 좌표를 지우지 않는다.** 지워봐야 다음에 열 때 이 훅이 페인트 전에 다시
-   * 재므로 옛 값이 화면에 나오는 일이 없고, 닫는 길마다 렌더가 한 번씩 더 돈다.
+   * 판이 다시 그려지면 이 컴포넌트도 함께 그려지므로 그때마다 다시 재면 된다. 자리가
+   * 그대로면 state를 건드리지 않아(place) 렌더가 늘지 않는다.
+   *
+   * 스크롤을 캡처로 듣는 이유는 본문이 화면이 아니라 상자 안에서 굴러(MainScroll)
+   * 이벤트가 위로 올라오지 않기 때문이다. 이쪽은 열려 있는 동안만 걸어 둔다.
+   *
+   * **닫을 때 좌표를 지우지 않는다.** 지워봐야 다음에 열 때 페인트 전에 다시 재므로
+   * 옛 값이 화면에 나오는 일이 없고, 닫는 길마다 렌더가 한 번씩 더 돈다.
    */
   useLayoutEffect(() => {
+    if (showing) place();
+  });
+
+  useEffect(() => {
     if (!showing) return;
 
-    place();
     window.addEventListener("scroll", place, { passive: true, capture: true });
     window.addEventListener("resize", place);
     return () => {
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("resize", place);
     };
-  }, [showing, items, place]);
+  }, [showing, place]);
 
   /** 후보를 고르면 그대로 넣고 폼을 보낸다. 한 번 더 엔터를 치게 하지 않는다. */
   function choose(picked: string) {
