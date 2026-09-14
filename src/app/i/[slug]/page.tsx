@@ -5,6 +5,7 @@ import { getBoard, slotCells } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { requireInstance } from "@/lib/instance";
 import { findMyMember } from "@/lib/members";
+import { boardVersion } from "@/lib/presence";
 import { requireSession } from "@/lib/session";
 import {
   TUESDAY,
@@ -345,8 +346,18 @@ export default async function BoardPage({
    */
   if (!editable) return content;
 
+  /*
+   * 지금 그린 편성표의 버전. 쿼리가 하나 더 나가지만 **굳지 않은 화면에서만** 낸다.
+   *
+   * 이게 없으면 폴링이 들고 있는 "마지막으로 반영한 버전"을 내 서버 액션이 갱신할
+   * 길이 없어, 내가 배정을 하나 넣을 때마다 몇 초 뒤 폴링이 그걸 남의 변경으로 읽었다
+   * (Presence.tsx). `getBoard` 뒤에 읽는 것이 중요하다 — 승계가 돌면서 남기는
+   * `week_reset` 줄까지 포함해야 기준선이 맞는다.
+   */
+  const version = await boardVersion(instance.id);
+
   return (
-    <PresenceProvider slug={slug} week={week} day={day}>
+    <PresenceProvider slug={slug} week={week} day={day} version={version}>
       {content}
     </PresenceProvider>
   );

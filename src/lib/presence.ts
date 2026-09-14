@@ -71,6 +71,26 @@ export interface PresenceResult {
 }
 
 /**
+ * 편성표가 마지막으로 바뀐 지점.
+ *
+ * **페이지도 이 값을 실어 보낸다**(page.tsx → PresenceProvider). 폴링이 들고 있는
+ * "마지막으로 화면에 반영한 버전"을 내 서버 액션이 갱신할 방법이 없어서, 내가 배정을
+ * 하나 넣으면 화면은 이미 최신인데 폴링만 "남이 바꿨다"고 뱃지를 세웠다. 렌더가 이
+ * 값을 함께 주면 그런 일이 없다 — 화면에 그려진 버전이 곧 반영된 버전이다.
+ *
+ * 값이 빈 문자열이면 이력이 하나도 없는 새 인스턴스다. 첫 편집에서 값이 생기고 그때
+ * 한 번 달라지므로 없는 상태를 따로 다룰 필요가 없다.
+ */
+export async function boardVersion(instanceId: string): Promise<string> {
+  const latest = await prisma.changeLog.findFirst({
+    where: { instanceId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
+  return latest?.id ?? "";
+}
+
+/**
  * 내 발자국을 남기고 남의 발자국과 편성표 버전을 받아온다.
  *
  * 세 쿼리를 한꺼번에 낸다. 순서에 의미가 없어서다 — 내 줄은 어차피 결과에서 빼고,
@@ -123,17 +143,11 @@ export async function touchPresence(input: PresenceInput): Promise<PresenceResul
         position: true,
       },
     }),
-    prisma.changeLog.findFirst({
-      where: { instanceId: input.instanceId },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    }),
+    boardVersion(input.instanceId),
   ]);
 
   return {
-    // 이력이 하나도 없는 새 인스턴스면 빈 문자열이다. 첫 편집이 들어오면 값이 생기고
-    // 그때 한 번 달라지므로, 없는 상태를 따로 다룰 필요가 없다.
-    version: latest?.id ?? "",
+    version: latest,
     viewers: rows.map((row) => ({
       id: row.discordUserId,
       label: row.label,

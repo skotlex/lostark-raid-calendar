@@ -156,31 +156,44 @@ export function PresenceProvider({
   slug,
   week,
   day,
+  version,
   children,
 }: {
   slug: string;
   week: string;
   day: number;
+  /** 이 화면이 그려진 편성표 버전(presence.ts의 `boardVersion`). */
+  version: string;
   children: ReactNode;
 }) {
   const router = useRouter();
   const [viewers, setViewers] = useState<readonly Viewer[]>([]);
-  const [changed, setChanged] = useState(false);
+  /**
+   * 폴링이 보긴 했는데 아직 화면에 안 온 버전. 없으면 null이다.
+   *
+   * **뱃지를 따로 들고 있지 않고 이 값에서 끌어낸다**(`changed`). 지우는 길을 따로
+   * 만들면 지우는 곳을 하나라도 빠뜨렸을 때 뱃지가 영영 남는다.
+   *
+   * 미룬 시점의 화면 버전(`base`)을 함께 든다. 화면이 **어느 버전으로든** 다시
+   * 그려졌으면 미뤄 둔 변경은 그 안에 들어 있다 — 미룬 것은 그리기 전에 본 것이니까.
+   * `next`와만 견주면 그 뒤에 내가 배정을 하나 넣었을 때, 이미 화면에 나와 있는 남의
+   * 변경을 두고 뱃지가 계속 서 있는다.
+   */
+  const [pending, setPending] = useState<{ next: string; base: string } | null>(null);
 
   const focusRef = useRef<Focus | null>(null);
   /**
    * 마지막으로 **화면에 반영한** 편성표 버전.
    *
-   * null은 아직 한 번도 받아본 적이 없다는 뜻이라 첫 응답을 기준선으로 삼고 넘어간다.
-   * 서버가 첫 렌더에 실어 보내지 않는 이유는 그러자고 페이지 쿼리를 하나 더 늘리기
-   * 때문이다. 어차피 화면이 열리자마자 한 번 보낸다.
+   * 서버 렌더가 준 값에서 시작하고, 화면이 다시 그려질 때마다 따라간다(아래 효과).
+   * 그래야 **내가 넣은 배정이 남의 변경으로 읽히지 않는다** — 서버 액션은 이 값을
+   * 갱신할 길이 없어서, 그대로 두면 내 화면은 이미 최신인데 폴링만 "버전이 달라졌다"고
+   * 보고 뱃지를 세우거나(입력 중) 15초마다 새로고침을 걸었다(입력 중이 아닐 때).
    *
    * 미뤄 둘 때 이 값을 앞당기지 않는 것이 중요하다. 앞당기면 입력을 끝낸 뒤로도
    * "버전이 같다"고 보여 남의 변경이 영영 화면에 오지 않는다.
    */
-  const versionRef = useRef<string | null>(null);
-  /** 미뤄 둔 버전. `apply`가 이 값을 반영 완료로 옮긴다. */
-  const pendingRef = useRef<string | null>(null);
+  const versionRef = useRef(version);
   const aliveRef = useRef(true);
   /**
    * 마지막으로 받은 발자국을 글자로 굳힌 것.
@@ -247,16 +260,12 @@ export function PresenceProvider({
       setViewers(next);
     }
 
-    if (versionRef.current === null) {
-      versionRef.current = data.version;
-      return;
-    }
     if (data.version === versionRef.current) return;
 
     // 입력 중이면 미룬다. 치던 칸이 눈앞에서 바뀌면 무엇을 쓰고 있었는지 잃는다.
     if (focusRef.current) {
-      pendingRef.current = data.version;
-      setChanged(true);
+      // 기준은 지금 화면에 그려진 버전이다(versionRef는 그 값을 따라간다).
+      setPending({ next: data.version, base: versionRef.current });
       return;
     }
 
@@ -349,12 +358,24 @@ export function PresenceProvider({
     [send],
   );
 
+  /*
+   * 화면이 다시 그려지면 그게 곧 반영이다.
+   *
+   * 내 배정이든 남의 변경이든, 이 값이 바뀌었다는 것은 서버가 그 버전으로 화면을
+   * 그려 보냈다는 뜻이다. **여기서만 앞당긴다** — 폴링이 본 것을 반영으로 치면
+   * 미뤄 둔 변경이 화면에 오지 않은 채 사라진다.
+   */
+  useEffect(() => {
+    versionRef.current = version;
+  }, [version]);
+
   const apply = useCallback(() => {
-    versionRef.current = pendingRef.current ?? versionRef.current;
-    pendingRef.current = null;
-    setChanged(false);
+    // 새로고침이 끝나면 위의 효과가 어차피 맞추지만, 그 사이에 폴링이 한 번 더 돌면
+    // 같은 버전을 또 미뤄 둔 것으로 잡아 뱃지가 한 번 깜빡인다.
+    versionRef.current = pending?.next ?? versionRef.current;
+    setPending(null);
     router.refresh();
-  }, [router]);
+  }, [pending, router]);
 
   const atCell = useMemo(() => {
     const map = new Map<string, Viewer[]>();
@@ -369,6 +390,15 @@ export function PresenceProvider({
     }
     return map;
   }, [viewers, week]);
+
+  /*
+   * 미뤄 둔 것이 아직 화면에 안 왔나.
+   *
+   * 미룬 뒤로 화면이 한 번도 다시 그려지지 않았을 때만 참이다. 그려졌으면 그 안에
+   * 들어 있다. 내 배정처럼 서버 액션이 곧바로 화면을 갱신하는 경우가 그렇다 — 폴링은
+   * 뒤늦게 "버전이 달라졌다"고 보지만 그 버전이 이미 그려져 있어 뱃지가 서지 않는다.
+   */
+  const changed = pending !== null && pending.base === version;
 
   const value = useMemo<PresenceValue>(
     () => ({ viewers, atCell, report, changed, apply, week, day }),
