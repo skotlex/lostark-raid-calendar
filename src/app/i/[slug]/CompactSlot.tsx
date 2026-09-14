@@ -109,7 +109,7 @@ export function CompactSlot({
  * 파티 표는 자리 그대로지만 미정 표는 끝에 "추가" 열이 붙고, 넷을 못 채운 표는 남는 열을
  * 사선으로 덮는다(`null`). 같은 표 하나로 둘을 그리려고 열마다 필요한 것을 들고 다닌다.
  */
-type Seat = {
+interface FilledSeat {
   cell: CellView;
   /** 머리글에 적을 글. 없으면 자리 이름이다 */
   label?: string;
@@ -117,10 +117,32 @@ type Seat = {
   rosterId?: string | null;
   /** 접속자 표식의 키. 추가 열이 여럿이라 자리 이름으로는 갈리지 않는다(Cell.tsx) */
   presenceKey?: string;
-} | null;
+}
+
+type Seat = FilledSeat | null;
 
 function partySeats(party: PartyView): Seat[] {
   return party.cells.map((cell) => ({ cell }));
+}
+
+/**
+ * 표의 남는 열.
+ *
+ * **여럿을 한 칸으로 합쳐 그린다.** 사선은 "여기는 자리가 아니다"라는 뜻 하나인데 열마다
+ * 나눠 그리면 그 사이에 칸 경계가 서서, 미정 원정대가 넷을 못 채웠을 때 빈 표가 여럿
+ * 있는 것처럼 읽힌다.
+ *
+ * 열 폭은 그대로다 — 폭을 정하지 않은 열은 fixed 레이아웃이 남는 자리를 똑같이 나눠
+ * 갖고, 합친 칸은 그 몫을 함께 받는다.
+ */
+function VoidCell({ span, head }: { span: number; head?: boolean }) {
+  if (span <= 0) return null;
+
+  return head ? (
+    <th className="board-head board-void" colSpan={span} aria-hidden />
+  ) : (
+    <td className="board-cell board-void" colSpan={span} aria-hidden />
+  );
 }
 
 /** 표 하나에 넷. 파티 표와 같은 격자라야 위아래 레이드의 칸이 같은 폭으로 선다. */
@@ -277,69 +299,75 @@ function SeatTable({
   seats: Seat[];
   editable: boolean;
 }) {
+  // 남는 열은 늘 뒤에 붙는다(RosterTables가 뒤에서 채운다).
+  const filled = seats.filter((seat): seat is FilledSeat => seat !== null);
+  const voids = seats.length - filled.length;
+
   return (
     /* 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다. */
-    <div className="board-party">
+    <div className={`board-party ${voids > 0 ? "board-party--void" : ""}`}>
       <table className="board-table">
         <thead>
           <tr>
             <th className="board-head board-head--first">구분</th>
-            {seats.map((seat, i) =>
-              seat ? (
-                <HeadCell
-                  key={seat.presenceKey ?? seat.cell.position}
-                  slug={slug}
-                  slotId={slot.id}
-                  week={week}
-                  cell={seat.cell}
-                  label={seat.label}
-                  presenceKey={seat.presenceKey}
-                  editable={editable}
-                />
-              ) : (
-                <th key={`void-${i}`} className="board-head board-void" aria-hidden />
-              ),
-            )}
+            {filled.map((seat) => (
+              <HeadCell
+                key={seat.presenceKey ?? seat.cell.position}
+                slug={slug}
+                slotId={slot.id}
+                week={week}
+                cell={seat.cell}
+                label={seat.label}
+                presenceKey={seat.presenceKey}
+                editable={editable}
+              />
+            ))}
+            <VoidCell span={voids} head />
           </tr>
         </thead>
 
         <tbody>
           <tr>
             <th className="board-label">캐릭터</th>
-            {seats.map((seat, i) =>
-              seat ? (
-                <NameCell
-                  key={seat.presenceKey ?? seat.cell.position}
-                  slug={slug}
-                  slotId={slot.id}
-                  week={week}
-                  cell={seat.cell}
-                  taken={slot.takenNames}
-                  minLevel={slot.minLevel}
-                  rosterId={seat.rosterId}
-                  presenceKey={seat.presenceKey}
-                  editable={editable}
-                />
-              ) : (
-                <td key={`void-${i}`} className="board-cell board-void" aria-hidden />
-              ),
-            )}
+            {filled.map((seat) => (
+              <NameCell
+                key={seat.presenceKey ?? seat.cell.position}
+                slug={slug}
+                slotId={slot.id}
+                week={week}
+                cell={seat.cell}
+                taken={slot.takenNames}
+                minLevel={slot.minLevel}
+                rosterId={seat.rosterId}
+                presenceKey={seat.presenceKey}
+                editable={editable}
+              />
+            ))}
+            <VoidCell span={voids} />
           </tr>
 
           <Row
             label="클래스"
-            seats={seats}
+            seats={filled}
+            voids={voids}
             text={(c) => c.character?.className ?? ""}
             render={(c) => <ClassName cell={c} />}
           />
-          <Row label="템레벨" seats={seats} text={(c) => format(c.character?.itemLevel)} tabular />
+          <Row
+            label="템레벨"
+            seats={filled}
+            voids={voids}
+            text={(c) => format(c.character?.itemLevel)}
+            tabular
+          />
           <Row
             label="전투력"
-            seats={seats}
+            seats={filled}
+            voids={voids}
             text={(c) => format(c.character?.combatPower)}
             tabular
           />
-          <Row label="시너지" seats={seats} text={synergyText} />
+          <Row label="시너지" seats={filled} voids={voids} text={synergyText} />
         </tbody>
       </table>
     </div>
@@ -363,12 +391,15 @@ function synergyText(cell: CellView): string {
 function Row({
   label,
   seats,
+  voids,
   text,
   render,
   tabular,
 }: {
   label: string;
-  seats: Seat[];
+  seats: FilledSeat[];
+  /** 뒤에 붙는 남는 열 수. 한 칸으로 합쳐 그린다(VoidCell) */
+  voids: number;
   /** 칸에 들어가는 글자 전체. 잘렸을 때 말풍선이 이걸 띄운다 */
   text: (cell: CellView) => string;
   /** 대부분은 글자 그대로지만 클래스 줄만 문장 아이콘을 함께 그린다 */
@@ -378,18 +409,15 @@ function Row({
   return (
     <tr>
       <th className="board-label">{label}</th>
-      {seats.map((seat, i) =>
-        seat ? (
-          <ValueCell
-            key={seat.presenceKey ?? seat.cell.position}
-            text={text(seat.cell)}
-            tabular={tabular}
-            render={render ? render(seat.cell) : undefined}
-          />
-        ) : (
-          <td key={`void-${i}`} className="board-cell board-void" aria-hidden />
-        ),
-      )}
+      {seats.map((seat) => (
+        <ValueCell
+          key={seat.presenceKey ?? seat.cell.position}
+          text={text(seat.cell)}
+          tabular={tabular}
+          render={render ? render(seat.cell) : undefined}
+        />
+      ))}
+      <VoidCell span={voids} />
     </tr>
   );
 }

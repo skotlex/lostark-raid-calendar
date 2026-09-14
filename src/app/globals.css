@@ -1070,6 +1070,20 @@ button:disabled,
   box-shadow: 0 6px 16px rgb(0 0 0 / 22%);
 }
 
+/*
+ * 표 안에서 여는 목록은 화면 기준으로 띄운다(NameInput).
+ *
+ * 간략 보기의 표가 가로로 밀리는 상자 안에 있어(.board-party) 칸에 붙여 그리면 목록이
+ * 그 상자에 갇힌다. 말풍선이 같은 이유로 이미 fixed다(.tip-bubble).
+ *
+ * 자리와 min-width는 인라인으로 온다. 여기서 100%로 두면 기준이 화면이라 목록이 화면
+ * 폭만큼 벌어진다. 요일표 편집의 레이드 고르기(PickInput)는 상자 밖이라 그대로 둔다.
+ */
+.combo-list--float {
+  position: fixed;
+  min-width: 0;
+}
+
 .combo-item {
   display: block;
   width: 100%;
@@ -1520,6 +1534,9 @@ button:disabled,
 /*
  * 표 안의 남는 열. 미정 원정대가 넷을 못 채웠을 때다(CompactSlot).
  * 표 오른쪽 절반을 덮는 사선(.board-unused)과 같은 뜻이라 같은 무늬를 쓴다.
+ *
+ * 남는 열이 여럿이어도 칸은 하나다(VoidCell의 colspan). 나누면 그 사이에 칸 경계가
+ * 서서 빈 표가 여럿 있는 것처럼 읽힌다.
  */
 .board-table .board-void {
   background-color: transparent;
@@ -1597,6 +1614,17 @@ button:disabled,
 }
 .board-party:has(+ .board-party) tr > *:last-child,
 .board-party:last-child tr > *:last-child {
+  border-right: none;
+}
+
+/*
+ * 사선으로 끝나는 표는 오른쪽 선도 지운다.
+ *
+ * 4인 레이드에서 그 선을 남기는 것은 **자리와 안 쓰는 자리를 가르기 때문**이다.
+ * 미정 원정대가 넷을 못 채우면 표의 끝 열이 이미 사선이라, 그 선은 사선과 사선
+ * 사이에 서서 빈 표가 하나 더 있는 것처럼 보인다.
+ */
+.board-party--void tr > *:last-child {
   border-right: none;
 }
 .board-table thead tr:first-child > * {

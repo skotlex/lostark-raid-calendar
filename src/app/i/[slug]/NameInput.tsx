@@ -2,8 +2,10 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +29,12 @@ export interface KnownCharacter {
   className: string | null;
   itemLevel: number | null;
 }
+
+/** 후보 목록이 화면 가장자리에 남겨야 할 여백. */
+const MARGIN = 8;
+
+/** 입력창과 후보 목록 사이. */
+const GAP = 4;
 
 const KnownNamesContext = createContext<readonly KnownCharacter[]>([]);
 
@@ -163,7 +171,10 @@ export function NameInput({
   const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
+  /** 후보 목록의 화면 좌표. 아직 재기 전이면 null이다 */
+  const [box, setBox] = useState<{ left: number; top: number } | null>(null);
 
   /*
    * 배치가 끝나면 친 이름을 지운다.
@@ -204,6 +215,64 @@ export function NameInput({
     [characters, value, takenSet, minLevel, rosterId],
   );
   const showing = open && !pending && items.length > 0;
+
+  /*
+   * 후보 목록은 **화면 기준으로 띄운다.**
+   *
+   * 간략 보기의 표는 가로로 밀리는 상자 안에 있다(globals.css의 .board-party). 칸에
+   * 붙여 그리면 목록이 그 상자에 갇혀 아래가 잘리고, 없던 세로 스크롤까지 생긴다.
+   * 미정 원정대 줄의 추가 칸에서 실제로 그랬다. 경고 말풍선이 같은 이유로 이미
+   * fixed다(Reveal.tsx).
+   *
+   * 자리는 입력창에서 재어 인라인으로 싣는다. min-width도 마찬가지다 — fixed의 기준이
+   * 화면이라 100%로 두면 목록이 화면 폭만큼 벌어진다. 재기 전에 먼저 박는 이유는 그
+   * 값이 곧 목록의 폭을 바꾸기 때문이다. 나중에 박으면 방금 잰 폭이 틀린 값이 된다.
+   */
+  const place = useCallback(() => {
+    const input = inputRef.current;
+    const list = listRef.current;
+    if (!input || !list) return;
+
+    const anchor = input.getBoundingClientRect();
+    list.style.minWidth = anchor.width + "px";
+    const { offsetWidth: width, offsetHeight: height } = list;
+
+    /*
+     * 아래가 모자라면 위로 뒤집는다.
+     *
+     * absolute였을 때는 화면 밖으로 나가도 굴려서 끌어올 수 있었지만, fixed는 화면을
+     * 굴려도 목록이 입력창을 따라다녀 영영 안 보인다. 위도 모자라면 그냥 아래다 —
+     * 어느 쪽도 안 되는 높이에서 뒤집어봐야 가리는 곳만 바뀐다.
+     */
+    const below = anchor.bottom + GAP;
+    const above = anchor.top - GAP - height;
+    const top = below + height > window.innerHeight - MARGIN && above > MARGIN ? above : below;
+
+    const right = Math.max(window.innerWidth - MARGIN - width, MARGIN);
+    setBox({ left: Math.min(Math.max(anchor.left, MARGIN), right), top });
+  }, []);
+
+  /*
+   * 그리기 전에 자리를 잡는다. 페인트 뒤에 옮기면 목록이 왼쪽 위에서 미끄러져 온다.
+   *
+   * 친 글자에 따라 줄 수가 달라지므로 후보가 바뀔 때도 다시 잰다. 스크롤을 캡처로
+   * 듣는 이유는 본문이 화면이 아니라 상자 안에서 굴러(MainScroll) 이벤트가 위로
+   * 올라오지 않기 때문이다.
+   *
+   * **닫을 때 좌표를 지우지 않는다.** 지워봐야 다음에 열 때 이 훅이 페인트 전에 다시
+   * 재므로 옛 값이 화면에 나오는 일이 없고, 닫는 길마다 렌더가 한 번씩 더 돈다.
+   */
+  useLayoutEffect(() => {
+    if (!showing) return;
+
+    place();
+    window.addEventListener("scroll", place, { passive: true, capture: true });
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [showing, items, place]);
 
   /** 후보를 고르면 그대로 넣고 폼을 보낸다. 한 번 더 엔터를 치게 하지 않는다. */
   function choose(picked: string) {
@@ -307,7 +376,14 @@ export function NameInput({
       )}
 
       {showing && (
-        <ul id={listId} role="listbox" className="combo-list">
+        <ul
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          className="combo-list combo-list--float"
+          // 재기 전 한 프레임은 감춘다. 0,0에 한 번 그려 놓고 옮기면 목록이 튄다.
+          style={box ? { left: box.left, top: box.top } : { visibility: "hidden" }}
+        >
           {items.map((item, i) => (
             <li key={item.name}>
               <button
