@@ -10,9 +10,9 @@ import {
 } from "react";
 
 // board.ts는 server-only다. 타입만 가져온다.
-import type { BoardSlotView, CellView, PartyView } from "@/lib/board";
+import type { BoardSlotView, CellView, PartyView, RosterLaneView } from "@/lib/board";
 import { classEmblem } from "@/lib/classEmblems";
-import { positionLabel } from "@/lib/positions";
+import { NEW_SEAT, positionLabel } from "@/lib/positions";
 import { getSynergies, synergyLabel } from "@/lib/synergy";
 
 import { NameInput } from "./NameInput";
@@ -62,18 +62,27 @@ export function CompactSlot({
   slot: BoardSlotView;
   editable: boolean;
 }) {
+  if (slot.rosters) {
+    return (
+      <section className="rounded border border-border bg-surface">
+        <SlotHeader slug={slug} week={week} slot={slot} editable={editable} />
+        <RosterTables slug={slug} week={week} slot={slot} lanes={slot.rosters} editable={editable} />
+      </section>
+    );
+  }
+
   return (
     <section className="rounded border border-border bg-surface">
       <SlotHeader slug={slug} week={week} slot={slot} editable={editable} />
 
       <div className="board-parties">
         {slot.parties.map((party) => (
-          <PartyTable
+          <SeatTable
             key={party.index}
             slug={slug}
             week={week}
             slot={slot}
-            party={party}
+            seats={partySeats(party)}
             editable={editable}
           />
         ))}
@@ -95,27 +104,179 @@ export function CompactSlot({
 }
 
 /**
- * 파티 하나의 표.
+ * 표의 한 열.
  *
- * 항목 이름 열(`구분`·`캐릭터`…)은 두 파티가 나란히 설 때 첫 표에만 남는다. 지우지 않고
- * 감추는 이유는 위아래로 쌓이는 폭에서는 두 표 모두 그 열이 있어야 하기 때문이다.
- * 폭으로 갈리는 값이라 서버가 미리 정할 수 없다(globals.css).
+ * 파티 표는 자리 그대로지만 미정 표는 끝에 "추가" 열이 붙고, 넷을 못 채운 표는 남는 열을
+ * 사선으로 덮는다(`null`). 같은 표 하나로 둘을 그리려고 열마다 필요한 것을 들고 다닌다.
  */
-function PartyTable({
+type Seat = {
+  cell: CellView;
+  /** 머리글에 적을 글. 없으면 자리 이름이다 */
+  label?: string;
+  /** 추가 열의 자동완성이 먼저 권할 원정대(NameInput) */
+  rosterId?: string | null;
+  /** 접속자 표식의 키. 추가 열이 여럿이라 자리 이름으로는 갈리지 않는다(Cell.tsx) */
+  presenceKey?: string;
+} | null;
+
+function partySeats(party: PartyView): Seat[] {
+  return party.cells.map((cell) => ({ cell }));
+}
+
+/** 표 하나에 넷. 파티 표와 같은 격자라야 위아래 레이드의 칸이 같은 폭으로 선다. */
+const TABLE_SEATS = 4;
+
+/**
+ * 미정 슬롯 — 원정대마다 표를 늘어놓는다.
+ *
+ * **카드 보기와 같은 이유로 파티로 가르지 않는다**(SlotCard). 한 원정대가 한 덩어리로
+ * 읽혀야 한다.
+ *
+ * 한 원정대를 넷씩 끊어 파티 표와 같은 격자에 담는다. 열 수를 사람 수에 맞추면 원정대마다
+ * 칸 폭이 달라지고, 옆 요일의 8인 표와도 달라져 보기를 바꿀 때마다 격자가 새로 짜인다.
+ * 넷을 두 표로 나란히, 좁으면 쌓는 규칙은 파티 표와 같다(globals.css).
+ */
+function RosterTables({
   slug,
   week,
   slot,
-  party,
+  lanes,
   editable,
 }: {
   slug: string;
   week: string;
   slot: BoardSlotView;
-  party: PartyView;
+  lanes: RosterLaneView[];
   editable: boolean;
 }) {
-  const cells = party.cells;
+  const groups: { key: string; label: string | null; owner: string | null; seats: Seat[] }[] =
+    lanes.map((lane) => ({
+      key: lane.key,
+      label: lane.label,
+      owner: lane.owner,
+      seats: [
+        ...lane.cells.map((cell) => ({ cell, label: "" })),
+        ...(editable
+          ? [
+              {
+                cell: addCell,
+                label: "추가",
+                rosterId: lane.rosterId,
+                presenceKey: `${NEW_SEAT}:${lane.key}`,
+              },
+            ]
+          : []),
+      ],
+    }));
 
+  // 아직 이 공대에 없는 원정대를 넣는 자리. 원정대 줄이 하나도 없으면 제목 없이 선다.
+  if (editable) {
+    groups.push({
+      key: "other",
+      label: lanes.length > 0 ? "다른 원정대" : null,
+      owner: null,
+      seats: [{ cell: addCell, label: "추가", presenceKey: `${NEW_SEAT}:other` }],
+    });
+  }
+
+  if (groups.length === 0) {
+    return <p className="px-3 py-3 text-xs text-text-faint">비어 있습니다.</p>;
+  }
+
+  const lastGroup = groups.length - 1;
+
+  return (
+    <>
+      {groups.map((group, g) => {
+        // 여덟씩 한 덩어리. 넓으면 넷 + 넷이 나란히 선다.
+        const chunks: Seat[][] = [];
+        for (let i = 0; i < group.seats.length; i += TABLE_SEATS * 2) {
+          chunks.push(group.seats.slice(i, i + TABLE_SEATS * 2));
+        }
+
+        return (
+          <div key={group.key} className={g > 0 ? "border-t border-border" : undefined}>
+            {group.label && (
+              <div className="flex flex-wrap items-baseline gap-x-2 border-b border-border px-3 py-1 text-xs">
+                <span className="font-medium text-text">{group.label}</span>
+                {group.owner && <span className="text-text-faint">{group.owner}</span>}
+                {group.key !== "other" && (
+                  <span className="text-text-faint tabular">
+                    {group.seats.filter((s) => s?.cell.character).length}명
+                  </span>
+                )}
+              </div>
+            )}
+
+            {chunks.map((chunk, c) => {
+              const tables: Seat[][] = [];
+              for (let i = 0; i < chunk.length; i += TABLE_SEATS) {
+                const part = chunk.slice(i, i + TABLE_SEATS);
+                // 넷을 못 채운 표는 남는 열을 사선으로 덮는다. 칸을 늘려 폭을 채우지 않는다.
+                while (part.length < TABLE_SEATS) part.push(null);
+                tables.push(part);
+              }
+              const last = g === lastGroup && c === chunks.length - 1;
+
+              return (
+                <div
+                  key={c}
+                  className={`board-parties ${last ? "" : "board-parties--inner"} ${
+                    c > 0 ? "border-t border-border" : ""
+                  }`}
+                >
+                  {tables.map((seats, t) => (
+                    <SeatTable
+                      key={t}
+                      slug={slug}
+                      week={week}
+                      slot={slot}
+                      seats={seats}
+                      editable={editable}
+                    />
+                  ))}
+                  {tables.length === 1 && <div className="board-unused" aria-hidden />}
+                </div>
+              );
+            })}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** 미정 슬롯의 추가 열. 번호는 서버가 고른다(positions.ts의 NEW_SEAT). */
+const addCell: CellView = {
+  position: NEW_SEAT,
+  assignmentId: null,
+  pinned: false,
+  character: null,
+  createdByLabel: null,
+  mine: false,
+  warnings: [],
+};
+
+/**
+ * 표 하나. 파티 하나이거나 미정 원정대의 넷이다.
+ *
+ * 항목 이름 열(`구분`·`캐릭터`…)은 두 표가 나란히 설 때 첫 표에만 남는다. 지우지 않고
+ * 감추는 이유는 위아래로 쌓이는 폭에서는 두 표 모두 그 열이 있어야 하기 때문이다.
+ * 폭으로 갈리는 값이라 서버가 미리 정할 수 없다(globals.css).
+ */
+function SeatTable({
+  slug,
+  week,
+  slot,
+  seats,
+  editable,
+}: {
+  slug: string;
+  week: string;
+  slot: BoardSlotView;
+  seats: Seat[];
+  editable: boolean;
+}) {
   return (
     /* 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다. */
     <div className="board-party">
@@ -123,50 +284,62 @@ function PartyTable({
         <thead>
           <tr>
             <th className="board-head board-head--first">구분</th>
-            {cells.map((cell) => (
-              <HeadCell
-                key={cell.position}
-                slug={slug}
-                slotId={slot.id}
-                week={week}
-                cell={cell}
-                editable={editable}
-              />
-            ))}
+            {seats.map((seat, i) =>
+              seat ? (
+                <HeadCell
+                  key={seat.presenceKey ?? seat.cell.position}
+                  slug={slug}
+                  slotId={slot.id}
+                  week={week}
+                  cell={seat.cell}
+                  label={seat.label}
+                  presenceKey={seat.presenceKey}
+                  editable={editable}
+                />
+              ) : (
+                <th key={`void-${i}`} className="board-head board-void" aria-hidden />
+              ),
+            )}
           </tr>
         </thead>
 
         <tbody>
           <tr>
             <th className="board-label">캐릭터</th>
-            {cells.map((cell) => (
-              <NameCell
-                key={cell.position}
-                slug={slug}
-                slotId={slot.id}
-                week={week}
-                cell={cell}
-                taken={slot.takenNames}
-                minLevel={slot.minLevel}
-                editable={editable}
-              />
-            ))}
+            {seats.map((seat, i) =>
+              seat ? (
+                <NameCell
+                  key={seat.presenceKey ?? seat.cell.position}
+                  slug={slug}
+                  slotId={slot.id}
+                  week={week}
+                  cell={seat.cell}
+                  taken={slot.takenNames}
+                  minLevel={slot.minLevel}
+                  rosterId={seat.rosterId}
+                  presenceKey={seat.presenceKey}
+                  editable={editable}
+                />
+              ) : (
+                <td key={`void-${i}`} className="board-cell board-void" aria-hidden />
+              ),
+            )}
           </tr>
 
           <Row
             label="클래스"
-            cells={cells}
+            seats={seats}
             text={(c) => c.character?.className ?? ""}
             render={(c) => <ClassName cell={c} />}
           />
-          <Row label="템레벨" cells={cells} text={(c) => format(c.character?.itemLevel)} tabular />
+          <Row label="템레벨" seats={seats} text={(c) => format(c.character?.itemLevel)} tabular />
           <Row
             label="전투력"
-            cells={cells}
+            seats={seats}
             text={(c) => format(c.character?.combatPower)}
             tabular
           />
-          <Row label="시너지" cells={cells} text={synergyText} />
+          <Row label="시너지" seats={seats} text={synergyText} />
         </tbody>
       </table>
     </div>
@@ -189,13 +362,13 @@ function synergyText(cell: CellView): string {
 
 function Row({
   label,
-  cells,
+  seats,
   text,
   render,
   tabular,
 }: {
   label: string;
-  cells: CellView[];
+  seats: Seat[];
   /** 칸에 들어가는 글자 전체. 잘렸을 때 말풍선이 이걸 띄운다 */
   text: (cell: CellView) => string;
   /** 대부분은 글자 그대로지만 클래스 줄만 문장 아이콘을 함께 그린다 */
@@ -205,14 +378,18 @@ function Row({
   return (
     <tr>
       <th className="board-label">{label}</th>
-      {cells.map((cell) => (
-        <ValueCell
-          key={cell.position}
-          text={text(cell)}
-          tabular={tabular}
-          render={render ? render(cell) : undefined}
-        />
-      ))}
+      {seats.map((seat, i) =>
+        seat ? (
+          <ValueCell
+            key={seat.presenceKey ?? seat.cell.position}
+            text={text(seat.cell)}
+            tabular={tabular}
+            render={render ? render(seat.cell) : undefined}
+          />
+        ) : (
+          <td key={`void-${i}`} className="board-cell board-void" aria-hidden />
+        ),
+      )}
     </tr>
   );
 }
@@ -283,12 +460,18 @@ function HeadCell({
   slotId,
   week,
   cell,
+  label,
+  presenceKey,
   editable,
 }: {
   slug: string;
   slotId: string;
   week: string;
   cell: CellView;
+  /** 자리 이름 대신 적을 글. 미정 슬롯은 자리 이름이 없다 */
+  label?: string;
+  /** 접속자 표식의 키. 없으면 자리 이름이다(Cell.tsx) */
+  presenceKey?: string;
   editable: boolean;
 }) {
   const [pinState, pin, pinning] = useActionState(pinAction, IDLE);
@@ -298,8 +481,8 @@ function HeadCell({
 
   // 표에서는 한 자리가 곧 한 열이라 표식을 머리글에 세운다. 카드처럼 칸을 덮는
   // 막대를 놓으면 그 줄만 키가 커져 여덟 칸이 어긋난다(Presence.tsx).
-  const others = useCellViewers(slotId, cell.position);
-  const focusProps = useFocusReport(slotId, cell.position);
+  const others = useCellViewers(slotId, presenceKey ?? cell.position);
+  const focusProps = useFocusReport(slotId, presenceKey ?? cell.position);
 
   const busy = pinning || removing || moving;
   const error = [pinState, removeState, moveState].find((s) => s.status === "error");
@@ -354,7 +537,8 @@ function HeadCell({
           ? ({ "--presence": presenceColor(others[0].id) } as CSSProperties)
           : undefined
       }
-      data-sup={cell.position.startsWith("SUP") ? "" : undefined}
+      // 글을 따로 받은 열은 미정 슬롯이다. 옛 배정이 `SUP1`로 남아 있어도 폿 자리가 아니다.
+      data-sup={label === undefined && cell.position.startsWith("SUP") ? "" : undefined}
       data-busy={others.length > 0 ? "" : undefined}
       data-dropping={dropping ? "" : undefined}
       draggable={editable && filled}
@@ -370,7 +554,7 @@ function HeadCell({
           <GripIcon />
         </span>
 
-        <span className="truncate">{positionLabel(cell.position)}</span>
+        <span className="truncate">{label ?? positionLabel(cell.position)}</span>
 
         {editable && filled && (
           <span className="board-actions">
@@ -442,6 +626,8 @@ function NameCell({
   cell,
   taken,
   minLevel,
+  rosterId,
+  presenceKey,
   editable,
 }: {
   slug: string;
@@ -452,13 +638,17 @@ function NameCell({
   taken: string[];
   /** 이 레이드의 입장 템레벨. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
   minLevel: number | null;
+  /** 미정 슬롯의 추가 열. 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다 */
+  rosterId?: string | null;
+  /** 접속자 표식의 키. 없으면 자리 이름이다(Cell.tsx) */
+  presenceKey?: string;
   editable: boolean;
 }) {
   const [assignState, assign, assigning] = useActionState(assignAction, IDLE);
   /** 차 있는 칸을 눌러 입력을 연 상태. 빈 칸은 늘 입력이라 이 값과 상관없다. */
   const [editing, setEditing] = useState(false);
   // 표식은 머리글에 서지만 알림은 여기서도 보낸다. 이름을 치는 자리가 여기다.
-  const focusProps = useFocusReport(slotId, cell.position);
+  const focusProps = useFocusReport(slotId, presenceKey ?? cell.position);
   const error = assignState.status === "error" ? assignState : null;
   const character = cell.character;
 
@@ -500,6 +690,7 @@ function NameCell({
             error={error?.message}
             taken={taken}
             minLevel={minLevel}
+            rosterId={rosterId}
             placeholder="캐릭터 입력"
             className="board-input"
             autoFocus={editing}

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { getBoard } from "@/lib/board";
+import { getBoard, slotCells } from "@/lib/board";
 import { prisma } from "@/lib/prisma";
 import { requireInstance } from "@/lib/instance";
 import { findMyMember } from "@/lib/members";
@@ -63,7 +63,9 @@ export default async function BoardPage({
   // 보는 사람마다 다르다. 쿠키라 브라우저 안에서만 산다(view.ts).
   const view = toBoardView((await cookies()).get(BOARD_VIEW_COOKIE)?.value);
 
-  const board = await getBoard(instance.id, weekStart, session.label);
+  // 미정 슬롯이 내 원정대를 맨 위로 올리고, 자동완성이 내 캐릭터를 먼저 권한다.
+  const myMember = await findMyMember(instance.id, session.discordUserId, session.label);
+  const board = await getBoard(instance.id, weekStart, session.label, myMember?.id ?? null);
 
   const countByDay = new Map<number, number>();
   for (const slot of board) {
@@ -114,17 +116,18 @@ export default async function BoardPage({
 
   // 칸 입력의 자동완성 목록. 이미 등록된 캐릭터는 API를 다시 부르지 않는다.
   // 컨텍스트로 한 번만 실어 보낸다. 칸마다 넘기면 같은 목록이 칸 수만큼 직렬화된다.
-  const myMember = await findMyMember(instance.id, session.discordUserId, session.label);
   const known = await prisma.character.findMany({
     where: { instanceId: instance.id },
-    select: { name: true, memberId: true, className: true, itemLevel: true },
+    select: { name: true, memberId: true, rosterId: true, className: true, itemLevel: true },
     orderBy: { itemLevel: "desc" },
   });
   // 아무것도 안 쳤을 때는 내 캐릭터만 보여준다(NameInput). 그래서 소속을 함께 싣는다.
+  // 미정 슬롯의 원정대 줄은 그 원정대 캐릭터를 권하므로 원정대도 싣는다.
   // Prisma의 Decimal은 클라이언트 컴포넌트로 넘길 수 없어 숫자로 바꾼다.
   const knownCharacters = known.map((c) => ({
     name: c.name,
     mine: Boolean(myMember && c.memberId === myMember.id),
+    rosterId: c.rosterId,
     className: c.className,
     itemLevel: c.itemLevel === null ? null : Number(c.itemLevel),
   }));
@@ -132,10 +135,8 @@ export default async function BoardPage({
   // 편성에 들어와 있는 캐릭터 중 스펙이 오래된 것. 있으면 화면이 열린 뒤 알아서 갱신된다.
   const stale = new Set<string>();
   for (const slot of board) {
-    for (const party of slot.parties) {
-      for (const cell of party.cells) {
-        if (cell.character?.stale && !cell.character.syncError) stale.add(cell.character.id);
-      }
+    for (const cell of slotCells(slot)) {
+      if (cell.character?.stale && !cell.character.syncError) stale.add(cell.character.id);
     }
   }
 

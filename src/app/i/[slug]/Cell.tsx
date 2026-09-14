@@ -89,6 +89,9 @@ export function Cell({
   taken,
   minLevel,
   editable,
+  rosterId,
+  presenceKey,
+  emptyLabel,
 }: {
   slug: string;
   slotId: string;
@@ -99,6 +102,17 @@ export function Cell({
   /** 이 레이드의 입장 템레벨. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
   minLevel: number | null;
   editable: boolean;
+  /** 미정 슬롯의 원정대 줄 끝 칸. 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다 */
+  rosterId?: string | null;
+  /**
+   * 접속자 표식이 붙는 키. 없으면 자리 이름이다.
+   *
+   * 미정 슬롯의 줄 끝 칸은 모두 `NEW` 자리라, 자리 이름으로 붙이면 한 줄에 손을 올린
+   * 사람이 모든 원정대 줄에 선다.
+   */
+  presenceKey?: string;
+  /** 빈 칸 위에 적는 글. 없으면 자리 이름이다(미정에는 자리 이름이 없다) */
+  emptyLabel?: string;
 }) {
   const [assignState, assign, assigning] = useActionState(assignAction, IDLE);
   const [removeState, remove, removing] = useActionState(unassignAction, IDLE);
@@ -108,8 +122,8 @@ export function Cell({
   const [dragging, setDragging] = useState(false);
 
   // 지금 이 칸에 손을 올려 둔 남들, 그리고 내 손을 알리는 핸들러(Presence.tsx).
-  const others = useCellViewers(slotId, cell.position);
-  const focusProps = useFocusReport(slotId, cell.position);
+  const others = useCellViewers(slotId, presenceKey ?? cell.position);
+  const focusProps = useFocusReport(slotId, presenceKey ?? cell.position);
   // 테두리와 위에 얹히는 막대가 같은 색이라야 둘이 한 사람을 가리키는 것으로 읽힌다.
   const presence =
     others.length > 0
@@ -195,7 +209,7 @@ export function Cell({
         <CellPresence viewers={others} />
 
         {/* 빈 칸에는 자리 이름을 남긴다. 어느 자리를 채우는지 알 단서가 이것뿐이다. */}
-        <div className="char-label">{positionLabel(cell.position)}</div>
+        <div className="char-label">{emptyLabel ?? positionLabel(cell.position)}</div>
 
         {/* 가운데는 자리 표식이 차지한다. 입력창은 아래에 붙는다. */}
         <PositionMark position={cell.position} />
@@ -218,6 +232,7 @@ export function Cell({
               error={error?.message}
               taken={taken}
               minLevel={minLevel}
+              rosterId={rosterId}
             />
           </form>
         )}
@@ -435,6 +450,8 @@ function CardName({ name }: { name: string }) {
  * 훑는 것만으로 걸린다. 색은 칩에 쓰는 --dps/--support 그대로다.
  *
  * 흐리게 두는 것이 중요하다. 빈 자리가 채워진 자리보다 눈에 띄면 읽는 순서가 뒤집힌다.
+ *
+ * 미정 슬롯의 빈 칸은 딜도 폿도 아니라 "한 명 더"다. 검을 세우면 딜러 자리로 읽힌다.
  */
 function PositionMark({ position }: { position: string }) {
   const kind = positionKind(position);
@@ -442,7 +459,15 @@ function PositionMark({ position }: { position: string }) {
   return (
     <div className="empty-mark" data-kind={kind ?? ""} aria-hidden>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6}>
-        {kind === "SUP" ? (
+        {kind === null ? (
+          // 사람 + 더하기. 여기는 정말로 한 명을 더하는 칸이라 "+"로 읽혀도 된다.
+          <g strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="10" cy="8" r="3.5" />
+            <path d="M3.5 20a6.5 6.5 0 0 1 13 0" />
+            <path d="M19 8v6" />
+            <path d="M16 11h6" />
+          </g>
+        ) : kind === "SUP" ? (
           // 하트 + 십자. 서폿이 하는 일은 막아서는 것이 아니라 살리고 버프하는 것이라
           // 방패보다 힐 표시가 맞다. 십자만 두면 "+"로 읽혀 자리를 추가하는 버튼처럼
           // 보이므로 하트 안에 넣는다.

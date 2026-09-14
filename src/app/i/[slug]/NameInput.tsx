@@ -21,6 +21,8 @@ export interface KnownCharacter {
   name: string;
   /** 보고 있는 사람의 캐릭터인가. 내 것만 아무것도 안 쳤을 때 먼저 보여준다 */
   mine: boolean;
+  /** 원정대. 미정 슬롯의 원정대 줄이 그 원정대 캐릭터를 먼저 권하는 데 쓴다 */
+  rosterId: string | null;
   /** 후보 줄에 이름과 함께 적는다. 동명이 아니어도 누구인지 알아보는 데 쓴다 */
   className: string | null;
   itemLevel: number | null;
@@ -58,12 +60,17 @@ export function KnownNamesProvider({
  * 템레벨을 모르는 캐릭터(`null`)와 컷을 모르는 레이드(`minLevel`이 `null`)는 그냥
  * 지나간다. 모르는 값으로 후보를 지우면 멀쩡한 이름이 목록에서 사라져, 등록되지 않은
  * 이름을 친 것과 화면이 똑같아진다.
+ *
+ * `rosterId`가 오면 아무것도 안 쳤을 때 **내 것이 아니라 그 원정대 것**을 권한다. 미정
+ * 슬롯의 원정대 줄 끝 칸이다 — 그 줄에 서 있는 것이 곧 채우려는 원정대다. 남의 줄이라도
+ * 대신 넣는 일이 흔해 내 것으로 좁히지 않는다. 한 글자라도 치면 평소대로 전체다.
  */
 function suggest(
   characters: readonly KnownCharacter[],
   query: string,
   taken: ReadonlySet<string>,
   minLevel: number | null,
+  rosterId: string | null,
 ): KnownCharacter[] {
   const q = query.trim().toLowerCase();
   const pool = characters.filter(
@@ -72,7 +79,9 @@ function suggest(
       (minLevel === null || c.itemLevel === null || c.itemLevel >= minLevel),
   );
 
-  if (!q) return pool.filter((c) => c.mine).slice(0, 8);
+  if (!q) {
+    return pool.filter((c) => (rosterId ? c.rosterId === rosterId : c.mine)).slice(0, 8);
+  }
 
   /*
    * 딱 맞는 이름을 맨 앞에 둔다.
@@ -117,6 +126,7 @@ export function NameInput({
   error,
   taken,
   minLevel,
+  rosterId,
   placeholder,
   className,
   autoFocus,
@@ -133,6 +143,8 @@ export function NameInput({
   taken?: readonly string[];
   /** 이 레이드의 입장 템레벨. 미달 캐릭터를 후보에서 뺀다. 직접 입력은 막지 않는다 */
   minLevel?: number | null;
+  /** 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다. 없으면 내 캐릭터다 */
+  rosterId?: string | null;
   placeholder?: string;
   /** 표에서는 테두리 없는 칸으로 쓴다. 기본은 카드 안의 입력창이다. */
   className?: string;
@@ -188,8 +200,8 @@ export function NameInput({
 
   const takenSet = useMemo(() => new Set(taken ?? []), [taken]);
   const items = useMemo(
-    () => suggest(characters, value, takenSet, minLevel ?? null),
-    [characters, value, takenSet, minLevel],
+    () => suggest(characters, value, takenSet, minLevel ?? null, rosterId ?? null),
+    [characters, value, takenSet, minLevel, rosterId],
   );
   const showing = open && !pending && items.length > 0;
 

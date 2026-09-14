@@ -477,7 +477,8 @@ function Face({ viewer, week, day }: { viewer: Viewer; week: string; day: number
     viewer.week !== week
       ? "다른 주차"
       : viewer.slotId && viewer.position
-        ? `${dayNameFull(viewer.day)} ${positionLabel(viewer.position)} 편집 중`
+        ? // 미정 자리는 이름이 없다(positions.ts). 빈 조각을 끼우면 공백이 두 칸 선다.
+          `${[dayNameFull(viewer.day), positionLabel(viewer.position)].filter(Boolean).join(" ")} 편집 중`
         : `${dayNameFull(viewer.day)}${viewer.day === day ? "" : " 보는 중"}`;
 
   return (

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { Prisma } from "@/generated/prisma/client";
+
 import {
   ASSIGN_SYNC_TTL_MS,
   type CharacterView,
@@ -14,9 +16,12 @@ import { raidLabel } from "./raids";
 import { raidMinLevel } from "./raidRewards";
 import {
   DEFAULT_PARTY_SIZE,
+  NEW_SEAT,
   type PartySize,
   isPartySize,
   isValidPosition,
+  isValidUndecidedPosition,
+  nextSoloPosition,
   partiesFor,
   partyIndexOf,
   positionKind,
@@ -74,9 +79,33 @@ export interface PartyView {
   synergies: PartySynergy[];
 }
 
+/**
+ * 미정 슬롯의 원정대 한 줄.
+ *
+ * 미정은 사람을 모으지 않고 원정대마다 따로 도는 레이드라 파티로 가르는 것이 뜻이 없다.
+ * 대신 **누구의 원정대가 무엇을 도는지**가 읽혀야 한다. 한 슬롯에 여러 원정대가 섞여
+ * 있으면 파티 격자로는 그게 안 보인다.
+ */
+export interface RosterLaneView {
+  /** 줄을 가르는 키. 원정대가 없으면 사람, 사람도 없으면 하나로 모인다 */
+  key: string;
+  /** 자동완성이 아무것도 안 쳤을 때 이 원정대 캐릭터를 먼저 권한다(NameInput) */
+  rosterId: string | null;
+  /** 원정대 이름. 원정대가 없으면 `원정대 미지정`·`소속 없음` */
+  label: string;
+  /** 누구의 원정대인가. 소속이 없으면 null */
+  owner: string | null;
+  /** 보고 있는 사람의 원정대인가. 맨 위에 선다 */
+  mine: boolean;
+  cells: CellView[];
+}
+
 export interface BoardSlotView extends SlotView {
+  /** 미정 슬롯은 빈 배열이다. 대신 `rosters`를 그린다 */
   parties: PartyView[];
-  /** 자리 수(4 또는 8) 중 채워진 수 */
+  /** 미정 슬롯에서만 채워진다. 요일이 있는 슬롯은 null이다 */
+  rosters: RosterLaneView[] | null;
+  /** 채워진 자리 수. 미정은 한도가 없어 이 값만 뜻이 있다 */
   filled: number;
   /**
    * 이 레이드에 이번 주 이미 들어간 캐릭터 이름.
@@ -114,7 +143,11 @@ interface RaidSeat {
  * 없다. 그때만 자리 이름을 적는다.
  */
 function seatBrief(seat: RaidSeat, currentSlotId: string): string {
-  if (seat.slotId === currentSlotId) return `이 공대 ${positionLabel(seat.position)}`;
+  if (seat.slotId === currentSlotId) {
+    // 미정 자리는 이름이 없다(positions.ts). 같은 공대라는 것만 적는다.
+    const label = positionLabel(seat.position);
+    return label ? `이 공대 ${label}` : "이 공대";
+  }
   // 미정 칸은 시각이 없다. 저장된 00:00을 적으면 없는 약속 시간이 생긴다(week.ts).
   const time = isUndecided(seat.dayOfWeek) ? "" : ` ${seat.startTime}`;
   return `${dayName(seat.dayOfWeek)}${time}${seat.difficulty ? ` ${seat.difficulty}` : ""}`;
@@ -276,6 +309,8 @@ export async function getBoard(
   weekStart: Date,
   /** 지금 보고 있는 사람. 자기가 넣은 자리를 가려내는 데만 쓴다. */
   viewerLabel: string | null = null,
+  /** 보고 있는 사람의 Member. 미정 슬롯에서 내 원정대를 맨 위로 올리는 데만 쓴다. */
+  viewerMemberId: string | null = null,
 ): Promise<BoardSlotView[]> {
   await carryOver(instanceId, weekStart);
 
@@ -344,6 +379,7 @@ export async function getBoard(
     const view = toSlotView(slotRow);
 
     const byPosition = new Map(assignments.map((a) => [a.position, a]));
+    const undecided = isUndecided(view.dayOfWeek);
 
     function toCell(position: string): CellView {
       const assignment = byPosition.get(position);
@@ -363,10 +399,13 @@ export async function getBoard(
       const warnings: string[] = [];
 
       // 서폿 자리와 딜러 자리가 어긋나면 알린다. 막지는 않는다.
-      if (position.startsWith("SUP") && character.role !== "SUPPORT") {
+      //
+      // 미정은 자리에 딜/폿이 없다. 원정대로 묶기 전의 배정이 `SUP1` 같은 이름을 달고
+      // 남아 있어도 그 이름은 뜻을 잃었으니 따지지 않는다.
+      if (!undecided && position.startsWith("SUP") && character.role !== "SUPPORT") {
         warnings.push("서폿 자리에 딜러 클래스");
       }
-      if (position.startsWith("DPS") && character.role === "SUPPORT") {
+      if (!undecided && position.startsWith("DPS") && character.role === "SUPPORT") {
         warnings.push("딜러 자리에 서폿 클래스");
       }
 
@@ -418,6 +457,21 @@ export async function getBoard(
       };
     }
 
+    const common = {
+      takenNames: [...(raidRoster.get(view.raidName.trim()) ?? [])],
+      minLevel: raidMinLevel(view.raidName, view.difficulty),
+    };
+
+    if (undecided) {
+      return {
+        ...view,
+        ...common,
+        parties: [],
+        rosters: rosterLanes(assignments.map((a) => toCell(a.position)), viewerMemberId),
+        filled: assignments.length,
+      };
+    }
+
     // 시너지는 4인 파티 단위로 적용된다. 8인을 한 덩어리로 계산하면 실제와 어긋난다.
     // 4인 레이드는 파티가 하나뿐이다.
     const parties: PartyView[] = partiesFor(view.partySize).map((positions, index) => {
@@ -438,15 +492,77 @@ export async function getBoard(
 
     return {
       ...view,
+      ...common,
       parties,
-      takenNames: [...(raidRoster.get(view.raidName.trim()) ?? [])],
-      minLevel: raidMinLevel(view.raidName, view.difficulty),
+      rosters: null,
       filled: parties.reduce(
         (sum, party) => sum + party.cells.filter((c) => c.character).length,
         0,
       ),
     };
   });
+}
+
+/** 슬롯에 서 있는 칸 전부. 파티로 그리든 원정대로 그리든 같은 목록이다. */
+export function slotCells(slot: BoardSlotView): CellView[] {
+  return slot.rosters
+    ? slot.rosters.flatMap((lane) => lane.cells)
+    : slot.parties.flatMap((party) => party.cells);
+}
+
+/**
+ * 미정 슬롯의 칸을 원정대로 묶는다.
+ *
+ * | 순서 | 이유 |
+ * |---|---|
+ * | 내 원정대 | 칸을 여는 사람은 대개 자기 캐릭터를 넣는다(자동완성과 같은 이유) |
+ * | 남의 원정대 (사람 → 원정대 이름순) | 한 사람의 계정 여럿이 흩어지지 않게 사람으로 먼저 모은다 |
+ * | 원정대가 없는 칸 | 그 사람의 원정대 뒤. `원정대 미지정` |
+ * | 소속이 없는 칸 | 맨 끝. 편성 칸에 남이 대신 쳐 넣은 캐릭터다 |
+ *
+ * 줄 안에서는 템레벨 높은 순이다. 캐릭터 관리의 원정대 목록과 같은 순서라 같은 계정을
+ * 두 화면에서 같은 모양으로 읽는다. 넣은 순서(자리 번호)는 지운 번호를 다시 쓰므로
+ * 뜻이 없다(positions.ts).
+ */
+function rosterLanes(cells: CellView[], viewerMemberId: string | null): RosterLaneView[] {
+  const lanes = new Map<string, RosterLaneView>();
+
+  for (const cell of cells) {
+    const character = cell.character;
+    if (!character) continue;
+
+    const key = character.rosterId ?? (character.memberId ? `member:${character.memberId}` : "none");
+    let lane = lanes.get(key);
+    if (!lane) {
+      lane = {
+        key,
+        rosterId: character.rosterId,
+        label:
+          character.rosterLabel ?? (character.memberId ? "원정대 미지정" : "소속 없음"),
+        owner: character.memberLabel,
+        mine: viewerMemberId !== null && character.memberId === viewerMemberId,
+        cells: [],
+      };
+      lanes.set(key, lane);
+    }
+    lane.cells.push(cell);
+  }
+
+  const byLevel = (a: CellView, b: CellView) =>
+    (b.character?.itemLevel ?? -1) - (a.character?.itemLevel ?? -1) ||
+    (a.character?.name ?? "").localeCompare(b.character?.name ?? "", "ko");
+
+  return [...lanes.values()]
+    .sort(
+      (a, b) =>
+        Number(b.mine) - Number(a.mine) ||
+        // 주인이 없는 줄(소속 없음)이 맨 끝이다. owner는 Member 이름이라 소속이 있으면 늘 있다.
+        Number(a.owner === null) - Number(b.owner === null) ||
+        (a.owner ?? "").localeCompare(b.owner ?? "", "ko") ||
+        Number(a.rosterId === null) - Number(b.rosterId === null) ||
+        a.label.localeCompare(b.label, "ko"),
+    )
+    .map((lane) => ({ ...lane, cells: lane.cells.sort(byLevel) }));
 }
 
 async function requireSlot(instanceId: string, slotId: string) {
@@ -479,6 +595,53 @@ async function requireSlot(instanceId: string, slotId: string) {
  * 굳어 있다. 그래서 슬롯의 요일을 함께 넘긴다. 부르는 쪽이 슬롯을 먼저 읽어야 하므로
  * 검사가 `requireSlot` 뒤로 온다.
  */
+/**
+ * 이 슬롯에 있는 자리인지. 미정은 파티가 아니라 번호 자리라 규칙이 따로다(positions.ts).
+ *
+ * 요일이 있는 슬롯에 `NEW`나 `SOLO3`이 오면 화면에 나오지 않는 유령 배정이 되고,
+ * 4인 슬롯에 2파티 자리가 들어오는 것과 같은 문제다.
+ */
+function requireSeat(slot: { dayOfWeek: number; partySize: PartySize }, position: string) {
+  const valid = isUndecided(slot.dayOfWeek)
+    ? isValidUndecidedPosition(position)
+    : isValidPosition(position, slot.partySize);
+  if (!valid) throw new BoardError("잘못된 자리입니다");
+}
+
+/** 둘이 같은 번호를 동시에 집었다. 다시 고르면 된다. */
+function isSeatConflict(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+/**
+ * 미정 슬롯의 비어 있는 번호에 넣는다.
+ *
+ * 번호를 고르는 것과 넣는 것 사이에 남이 같은 번호를 넣으면 유니크 제약에 걸린다.
+ * 그때는 다시 읽고 다음 번호로 간다. 잠금을 거는 것보다 싸고, 길드 규모에서 두 번째
+ * 시도까지 가는 일도 드물다.
+ */
+async function createInFreeSeat(data: {
+  slotId: string;
+  weekStart: Date;
+  characterId: string;
+  createdByLabel: string | null;
+}): Promise<string> {
+  for (let attempt = 0; ; attempt += 1) {
+    const taken = await prisma.assignment.findMany({
+      where: { slotId: data.slotId, weekStart: data.weekStart },
+      select: { position: true },
+    });
+    const position = nextSoloPosition(taken.map((a) => a.position));
+    try {
+      await prisma.assignment.create({ data: { ...data, position } });
+      return position;
+    } catch (error) {
+      if (attempt < 3 && isSeatConflict(error)) continue;
+      throw error;
+    }
+  }
+}
+
 function requireEditable(weekStart: Date, dayOfWeek: number) {
   if (isEditableWeek(weekStart, dayOfWeek)) return;
   throw new BoardError(
@@ -509,8 +672,7 @@ export async function assignByName(params: {
 
   const slot = await requireSlot(instanceId, slotId);
   requireEditable(weekStart, slot.dayOfWeek);
-  // 4인 슬롯에 2파티 자리가 들어오면 화면에 나오지 않는 유령 배정이 된다.
-  if (!isValidPosition(position, slot.partySize)) throw new BoardError("잘못된 자리입니다");
+  requireSeat(slot, position);
 
   const existing = await prisma.character.findFirst({
     where: { instanceId, name: { equals: name, mode: "insensitive" } },
@@ -546,10 +708,49 @@ export async function assignByName(params: {
     }
   }
 
+  if (position === NEW_SEAT) {
+    /*
+     * 미정 슬롯에 새로 넣는다. 번호는 여기서 고른다.
+     *
+     * **이미 이 공대에 있는 캐릭터면 줄을 하나 더 만들지 않는다.** 파티 칸에서는 자리가
+     * 여덟뿐이라 같은 이름이 둘 서도 눈에 걸리지만, 한도가 없는 줄에서는 원정대 줄에
+     * 같은 카드가 조용히 하나 더 붙는다. 막는 것이 아니라 이미 된 일이다 — 배치는
+     * 그대로 있고 기록도 남기지 않는다.
+     */
+    const already = await prisma.assignment.findFirst({
+      where: { slotId, weekStart, characterId: character.id },
+      select: { id: true },
+    });
+    if (already) return { character, created };
+
+    const seat = await createInFreeSeat({
+      slotId,
+      weekStart,
+      characterId: character.id,
+      createdByLabel: actorLabel ?? null,
+    });
+    await prisma.changeLog.create({
+      data: {
+        instanceId,
+        weekStart,
+        slotId,
+        actorLabel: actorLabel ?? null,
+        action: "assign",
+        detail: { position: seat, character: character.name, raid: slot.label },
+      },
+    });
+    return { character, created };
+  }
+
   // 서폿은 파티의 폿 자리로 보낸다. 딜 칸에 이름을 쳐 넣어도 자리를 다시 옮길 일이
   // 없게 하기 위한 것이고, 폿 자리가 이미 차 있으면 친 자리에 그대로 둔다(경고만 뜬다).
+  // 미정은 딜/폿 자리가 없어 옮길 곳이 없다.
   let seat = position;
-  if (character.role === "SUPPORT" && positionKind(position) === "DPS") {
+  if (
+    !isUndecided(slot.dayOfWeek) &&
+    character.role === "SUPPORT" &&
+    positionKind(position) === "DPS"
+  ) {
     const supSeat = partiesFor(slot.partySize)[partyIndexOf(position)]?.find(
       (p) => positionKind(p) === "SUP",
     );
@@ -637,8 +838,11 @@ export async function moveAssignment(params: {
   to: { slotId: string; position: string };
   actorLabel?: string | null;
 }): Promise<void> {
-  const { instanceId, weekStart, from, to, actorLabel } = params;
+  const { instanceId, weekStart, from, actorLabel } = params;
+  let to = params.to;
   if (from.slotId === to.slotId && from.position === to.position) return;
+  // 같은 미정 공대 안에서 "빈 자리"로 옮기는 것은 아무 일도 아니다. 줄은 원정대가 정한다.
+  if (from.slotId === to.slotId && to.position === NEW_SEAT) return;
 
   const fromSlot = await requireSlot(instanceId, from.slotId);
   const toSlot = await requireSlot(instanceId, to.slotId);
@@ -650,12 +854,22 @@ export async function moveAssignment(params: {
    */
   requireEditable(weekStart, fromSlot.dayOfWeek);
   requireEditable(weekStart, toSlot.dayOfWeek);
+  // 같은 미정 공대 안에서 맞바꿔도 번호만 바뀌고 화면은 그대로다. 기록만 한 줄 늘어난다.
+  if (from.slotId === to.slotId && isUndecided(fromSlot.dayOfWeek)) return;
   // 자리 이름이 유효한지는 슬롯마다 다르다. 8인에서 4인으로 옮길 때 2파티 자리는 없다.
-  if (
-    !isValidPosition(from.position, fromSlot.partySize) ||
-    !isValidPosition(to.position, toSlot.partySize)
-  ) {
-    throw new BoardError("잘못된 자리입니다");
+  // 끌어온 쪽이 "빈 자리"일 수는 없다 — 비어 있으면 끌 것이 없다.
+  if (from.position === NEW_SEAT) throw new BoardError("잘못된 자리입니다");
+  requireSeat(fromSlot, from.position);
+  requireSeat(toSlot, to.position);
+
+  // 미정 공대의 빈 자리로 놓았다. 번호를 여기서 고른다(createInFreeSeat와 같은 이유).
+  // 트랜잭션 안에서 남이 같은 번호를 집으면 유니크에 걸려 통째로 되돌아간다.
+  if (to.position === NEW_SEAT) {
+    const taken = await prisma.assignment.findMany({
+      where: { slotId: to.slotId, weekStart },
+      select: { position: true },
+    });
+    to = { slotId: to.slotId, position: nextSoloPosition(taken.map((a) => a.position)) };
   }
 
   const moved = await prisma.$transaction(async (tx) => {
@@ -700,6 +914,11 @@ export async function moveAssignment(params: {
     });
 
     return { name: source.character.name, swapped: Boolean(target) };
+  }).catch((error: unknown) => {
+    if (isSeatConflict(error)) {
+      throw new BoardError("다른 사람이 같은 자리에 먼저 넣었습니다. 다시 옮겨 주세요");
+    }
+    throw error;
   });
 
   await prisma.changeLog.create({

@@ -1,6 +1,7 @@
 "use client";
 
-import type { BoardSlotView, PartyView } from "@/lib/board";
+import type { BoardSlotView, CellView, PartyView, RosterLaneView } from "@/lib/board";
+import { NEW_SEAT } from "@/lib/positions";
 import { synergyLabel, type SynergyKind } from "@/lib/synergy";
 
 import { Cell } from "./Cell";
@@ -42,6 +43,10 @@ export function SlotCard({
       <SlotHeader slug={slug} week={week} slot={slot} editable={editable} />
 
       <div className="space-y-3 p-3">
+        {slot.rosters && (
+          <RosterLanes slug={slug} week={week} slot={slot} lanes={slot.rosters} editable={editable} />
+        )}
+
         {slot.parties.map((party) => (
           <Party
             key={party.index}
@@ -59,6 +64,107 @@ export function SlotCard({
 
       </div>
     </section>
+  );
+}
+
+/** 미정 슬롯의 줄 끝 칸. 번호는 서버가 고른다(positions.ts의 NEW_SEAT). */
+const ADD_CELL: CellView = {
+  position: NEW_SEAT,
+  assignmentId: null,
+  pinned: false,
+  character: null,
+  createdByLabel: null,
+  mine: false,
+  warnings: [],
+};
+
+/**
+ * 미정 슬롯 — 원정대마다 한 줄.
+ *
+ * 미정은 사람을 모으지 않고 원정대마다 따로 도는 레이드라 파티로 가를 것이 없다. 파티
+ * 격자에 담으면 여러 원정대가 섞여 누가 무엇을 도는지 읽히지 않고, 파티 시너지 요약은
+ * 아무 뜻 없는 칩이 된다.
+ *
+ * **칸은 파티와 같은 4열이다.** 넘치면 다음 줄로 접는다. 넓은 화면에서 열을 늘리면 카드가
+ * 좁아져 다른 요일 탭과 모양이 달라지고, 가로로 밀게 두면 원정대 하나를 보려고 밀어야 해
+ * 묶은 이유가 사라진다. 폰에서도 같은 4열이라 카드가 알아서 접힌다(Cell.tsx).
+ *
+ * 줄마다 끝에 빈 칸이 하나 붙는다. 그 원정대에 한 명 더 넣는 자리라 아무것도 안 쳤을 때
+ * 그 원정대 캐릭터를 권한다. 맨 아래 `다른 원정대` 줄은 이 공대에 아직 없는 원정대를
+ * 넣는 자리다 — 넣고 나면 제 원정대 줄로 올라간다.
+ */
+function RosterLanes({
+  slug,
+  week,
+  slot,
+  lanes,
+  editable,
+}: {
+  slug: string;
+  week: string;
+  slot: BoardSlotView;
+  lanes: RosterLaneView[];
+  editable: boolean;
+}) {
+  const common = {
+    slug,
+    slotId: slot.id,
+    week,
+    taken: slot.takenNames,
+    minLevel: slot.minLevel,
+    editable,
+  };
+
+  if (lanes.length === 0 && !editable) {
+    return <p className="text-xs text-text-faint">비어 있습니다.</p>;
+  }
+
+  return (
+    <>
+      {lanes.map((lane) => (
+        <div key={lane.key}>
+          {/* 파티 줄의 시너지 칩과 같은 높이라야 보기를 오갈 때 줄 간격이 그대로다. */}
+          <div className="mb-1 flex min-h-[1.35rem] flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="font-medium text-text">{lane.label}</span>
+            {lane.owner && <span className="text-text-faint">{lane.owner}</span>}
+            <span className="text-text-faint tabular">{lane.cells.length}명</span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            {lane.cells.map((cell) => (
+              <Cell key={cell.position} {...common} cell={cell} />
+            ))}
+            {editable && (
+              <Cell
+                {...common}
+                cell={ADD_CELL}
+                rosterId={lane.rosterId}
+                presenceKey={`${NEW_SEAT}:${lane.key}`}
+                emptyLabel="추가"
+              />
+            )}
+          </div>
+        </div>
+      ))}
+
+      {editable && (
+        <div>
+          {lanes.length > 0 && (
+            <div className="mb-1 flex min-h-[1.35rem] items-baseline text-xs">
+              <span className="font-medium text-text-dim">다른 원정대</span>
+            </div>
+          )}
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+            <Cell
+              {...common}
+              cell={ADD_CELL}
+              presenceKey={`${NEW_SEAT}:other`}
+              emptyLabel="추가"
+            />
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

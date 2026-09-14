@@ -58,18 +58,29 @@ export function SlotHeader({
         {!isUndecided(slot.dayOfWeek) && (
           <span className="slot-badge tabular">{slot.startTime}</span>
         )}
-        {/* 자리가 다 차면 색이 바뀐다. 더 넣을 곳이 없다는 뜻이라 훑을 때 걸려야 한다. */}
-        <span
-          className="slot-badge tabular"
-          data-full={slot.filled >= slot.partySize ? "" : undefined}
-          title={
-            slot.filled >= slot.partySize
-              ? "자리가 모두 찼습니다"
-              : `${slot.partySize}자리 중 ${slot.filled}명`
-          }
-        >
-          {slot.filled}/{slot.partySize}
-        </span>
+        {/*
+          자리가 다 차면 색이 바뀐다. 더 넣을 곳이 없다는 뜻이라 훑을 때 걸려야 한다.
+
+          미정은 원정대마다 따로 도는 자리라 한도가 없다(positions.ts). `3/8`로 적으면
+          없는 상한이 생기고, 여덟을 넘는 순간 `11/8`이 된다. 인원만 적는다.
+        */}
+        {isUndecided(slot.dayOfWeek) ? (
+          <span className="slot-badge tabular" title={`${slot.filled}명`}>
+            {slot.filled}명
+          </span>
+        ) : (
+          <span
+            className="slot-badge tabular"
+            data-full={slot.filled >= slot.partySize ? "" : undefined}
+            title={
+              slot.filled >= slot.partySize
+                ? "자리가 모두 찼습니다"
+                : `${slot.partySize}자리 중 ${slot.filled}명`
+            }
+          >
+            {slot.filled}/{slot.partySize}
+          </span>
+        )}
 
         {/*
           점수컷 — 걸어 둔 공대만 내건다.

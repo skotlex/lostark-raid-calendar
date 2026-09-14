@@ -1517,6 +1517,30 @@ button:disabled,
   );
 }
 
+/*
+ * 표 안의 남는 열. 미정 원정대가 넷을 못 채웠을 때다(CompactSlot).
+ * 표 오른쪽 절반을 덮는 사선(.board-unused)과 같은 뜻이라 같은 무늬를 쓴다.
+ */
+.board-table .board-void {
+  background-color: transparent;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 7px,
+    color-mix(in srgb, var(--border) 70%, transparent) 7px 8px
+  );
+}
+
+/*
+ * 미정 원정대 표는 카드 바닥에 닿는 마지막 덩어리만 모서리를 둥글린다.
+ *
+ * 한 슬롯에 표 덩어리가 여럿 쌓이는데, 모서리 규칙(아래)은 덩어리마다 걸려 중간
+ * 덩어리의 칸 바탕이 둥글게 깎여 틈이 보인다. 그 규칙들이 폭마다 선택자를 달리 쓰고
+ * 있어 하나씩 이기기보다 여기서 한 번에 끈다.
+ */
+.board-parties--inner .board-table :is(th, td) {
+  border-radius: 0 !important;
+}
+
 /* 두 번째 파티는 항목 이름을 다시 적지 않는다. 바로 왼쪽에 같은 줄이 서 있다. */
 .board-party + .board-party :is(.board-head--first, .board-label) {
   display: none;

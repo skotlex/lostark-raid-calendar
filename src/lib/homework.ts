@@ -221,7 +221,7 @@ interface CandidateSlot {
  *
  * | 거르는 것 | 이유 |
  * |---|---|
- * | 자리가 다 찬 공대 | 8/8이면 들어갈 칸이 없다 |
+ * | 자리가 다 찬 공대 | 8/8이면 들어갈 칸이 없다. 미정은 한도가 없어 거르지 않는다 |
  * | 시각이 이미 지난 슬롯 | 금요일에 수요일 공대를 권해봐야 소용없다 |
  * | 레벨컷 미달 | 게임이 입장에서 막는다. 칸의 자동완성과 같은 규칙이다 |
  *
@@ -251,7 +251,8 @@ function missingRaids(
   for (const slot of slots) {
     const raid = slot.raidName.trim();
     if (taken.has(raid)) continue;
-    if (slot.filled >= slot.partySize) continue;
+    // 미정은 원정대마다 따로 도는 자리라 인원 한도가 없다(positions.ts).
+    if (!isUndecided(slot.dayOfWeek) && slot.filled >= slot.partySize) continue;
     if (!isUndecided(slot.dayOfWeek) && raidPassed(weekStart, slot.dayOfWeek, slot.startTime)) {
       continue;
     }
