@@ -166,7 +166,20 @@ function RosterTables({
       owner: lane.owner,
       lane,
       seats: [
-        ...lane.cells.map((cell) => ({ cell, label: "" })),
+        /*
+         * 머리글에 딜/폿을 적는다.
+         *
+         * 미정은 자리 번호에 뜻이 없어(positions.ts의 `positionLabel`이 빈 글자다)
+         * 이 열이 비어 있었다. 그런데 표에서 머리글은 그 열이 무엇인지 말하는 유일한
+         * 자리라, 비워두면 원정대 줄만 손잡이와 버튼이 떠 있는 모양이 된다.
+         *
+         * 자리가 아니라 **들어온 사람**을 적는 것이다. 미정에는 딜 자리도 폿 자리도
+         * 없고 그 캐릭터가 무엇으로 가는지만 있다(CLAUDE.md 2-1-1).
+         */
+        ...lane.cells.map((cell) => ({
+          cell,
+          label: cell.character?.role === "SUPPORT" ? "서폿" : "딜러",
+        })),
         ...(editable
           ? [
               {
@@ -557,8 +570,22 @@ function HeadCell({
           ? ({ "--presence": presenceColor(others[0].id) } as CSSProperties)
           : undefined
       }
-      // 글을 따로 받은 열은 미정 슬롯이다. 옛 배정이 `SUP1`로 남아 있어도 폿 자리가 아니다.
-      data-sup={label === undefined && cell.position.startsWith("SUP") ? "" : undefined}
+      /*
+       * 폿은 색으로 갈라 둔다.
+       *
+       * 글을 따로 받은 열은 미정 슬롯이라 **자리가 아니라 사람을 본다.** 옛 배정이
+       * `SUP1`로 남아 있어도 폿 자리가 아니고(RosterTables), 반대로 `SOLO3`에 폿이
+       * 서 있을 수 있다. 추가 열은 사람이 없어 어느 쪽도 아니다.
+       */
+      data-sup={
+        (
+          label === undefined
+            ? cell.position.startsWith("SUP")
+            : cell.character?.role === "SUPPORT"
+        )
+          ? ""
+          : undefined
+      }
       data-busy={others.length > 0 ? "" : undefined}
       data-dropping={dropping ? "" : undefined}
       draggable={editable && filled}
