@@ -105,12 +105,15 @@ export function CompactSlot({
 }
 
 /**
- * 사람이 서는 열.
+ * 표의 한 열.
  *
  * 파티 표는 자리 그대로지만 미정 표는 끝에 "추가" 열이 붙는다. 같은 표 하나로 둘을
  * 그리려고 열마다 필요한 것을 들고 다닌다.
+ *
+ * **남는 자리는 여기 없다.** 넷을 못 채운 표는 빈 열을 그리지 않고 표 자체가 그만큼
+ * 좁아진다(globals.css). 사선은 옆의 한 덩어리가 통째로 그린다.
  */
-interface FilledSeat {
+interface Seat {
   cell: CellView;
   /** 머리글에 적을 글. 없으면 자리 이름이다 */
   label?: string;
@@ -120,49 +123,12 @@ interface FilledSeat {
   presenceKey?: string;
 }
 
-/** 표의 한 열. 넷을 못 채운 표는 남는 열이 `null`이고 사선이 된다(VoidCell). */
-type Seat = FilledSeat | null;
-
 function partySeats(party: PartyView): Seat[] {
   return party.cells.map((cell) => ({ cell }));
 }
 
-/**
- * 표의 남는 열.
- *
- * **가로 세로로 모두 합쳐 한 칸으로 그린다.** 사선은 "여기는 자리가 아니다"라는 뜻
- * 하나인데 칸마다 나눠 그리면 그 사이에 경계가 서서, 미정 원정대가 넷을 못 채웠을 때
- * 빈 표가 여럿 있는 것처럼 읽힌다. 열만 합쳤더니 이번에는 줄마다 가로선이 남았다.
- *
- * 무늬를 잇는 것이 선을 지우는 것만으로는 안 되기 때문이기도 하다. 사선은 칸마다 제
- * 상자 한가운데에서 다시 시작해서, 선을 지워도 칸이 갈려 있으면 무늬가 층층이 어긋난다.
- *
- * 머리글과 몸통은 합칠 수 없어(rowspan이 thead를 넘지 못한다) 둘로 남는다. 그 경계는
- * 표의 다른 열에도 선이 서는 자리라 오히려 맞아 보인다.
- *
- * 칸 크기는 그대로다 — 폭도 높이도 정하지 않은 칸은 남는 자리를 똑같이 나눠 갖고,
- * 합친 칸은 그 몫을 함께 받는다.
- */
-function VoidCell({ span, rows, head }: { span: number; rows?: number; head?: boolean }) {
-  if (span <= 0) return null;
-
-  return head ? (
-    <th className="board-head board-void" colSpan={span} aria-hidden />
-  ) : (
-    <td className="board-cell board-void" colSpan={span} rowSpan={rows} aria-hidden />
-  );
-}
-
 /** 표 하나에 넷. 파티 표와 같은 격자라야 위아래 레이드의 칸이 같은 폭으로 선다. */
 const TABLE_SEATS = 4;
-
-/**
- * 몸통의 줄 수 — 캐릭터·클래스·템레벨·전투력·시너지.
- *
- * 남는 열이 이만큼을 한 칸으로 덮는다(VoidCell). 줄을 늘리거나 줄이면 여기도 고친다 —
- * 모자라면 사선이 중간에 끊기고, 넘치면 표가 한 줄 길어진다.
- */
-const BODY_ROWS = 5;
 
 /**
  * 미정 슬롯 — 원정대마다 표를 늘어놓는다.
@@ -259,12 +225,10 @@ function RosterTables({
             )}
 
             {chunks.map((chunk, c) => {
+              // 넷을 못 채운 표는 그만큼 좁게 선다. 빈 열을 그려 폭을 채우지 않는다.
               const tables: Seat[][] = [];
               for (let i = 0; i < chunk.length; i += TABLE_SEATS) {
-                const part = chunk.slice(i, i + TABLE_SEATS);
-                // 넷을 못 채운 표는 남는 열을 사선으로 덮는다. 칸을 늘려 폭을 채우지 않는다.
-                while (part.length < TABLE_SEATS) part.push(null);
-                tables.push(part);
+                tables.push(chunk.slice(i, i + TABLE_SEATS));
               }
               const last = g === lastGroup && c === chunks.length - 1;
 
@@ -285,7 +249,16 @@ function RosterTables({
                       editable={editable}
                     />
                   ))}
-                  {tables.length === 1 && <div className="board-unused" aria-hidden />}
+                  {/*
+                    여덟을 못 채운 줄의 남는 자리. **한 덩어리로 그린다.**
+
+                    표 안에 빈 열로 그리면 칸마다 무늬가 제 상자 한가운데에서 다시
+                    시작해, 선을 지워도 사선이 칸 경계마다 어긋난다. 표가 좁아지고
+                    이 덩어리가 남는 자리를 통째로 덮으면 그럴 일이 없다.
+                  */}
+                  {chunk.length < TABLE_SEATS * 2 && (
+                    <div className="board-unused" aria-hidden />
+                  )}
                 </div>
               );
             })}
@@ -327,18 +300,23 @@ function SeatTable({
   seats: Seat[];
   editable: boolean;
 }) {
-  // 남는 열은 늘 뒤에 붙는다(RosterTables가 뒤에서 채운다).
-  const filled = seats.filter((seat): seat is FilledSeat => seat !== null);
-  const voids = seats.length - filled.length;
-
   return (
-    /* 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다. */
-    <div className={`board-party ${voids > 0 ? "board-party--void" : ""}`}>
+    /*
+     * 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다.
+     *
+     * 자리 수를 CSS로 넘긴다. 넷을 못 채운 표는 그만큼만 차지하고 남는 자리는 옆의
+     * 사선 덩어리가 통째로 덮는다(globals.css). 칸 폭은 자리 수와 상관없이 같다 —
+     * 표의 폭 자체를 자리 수에 맞춰 잡기 때문이다.
+     */
+    <div
+      className={`board-party ${seats.length < TABLE_SEATS ? "board-party--void" : ""}`}
+      style={{ "--seats": seats.length } as CSSProperties}
+    >
       <table className="board-table">
         <thead>
           <tr>
             <th className="board-head board-head--first">구분</th>
-            {filled.map((seat) => (
+            {seats.map((seat) => (
               <HeadCell
                 key={seat.presenceKey ?? seat.cell.position}
                 slug={slug}
@@ -350,14 +328,13 @@ function SeatTable({
                 editable={editable}
               />
             ))}
-            <VoidCell span={voids} head />
           </tr>
         </thead>
 
         <tbody>
           <tr>
             <th className="board-label">캐릭터</th>
-            {filled.map((seat) => (
+            {seats.map((seat) => (
               <NameCell
                 key={seat.presenceKey ?? seat.cell.position}
                 slug={slug}
@@ -371,24 +348,22 @@ function SeatTable({
                 editable={editable}
               />
             ))}
-            {/* 몸통의 남는 칸은 여기 하나가 통째로 덮는다. 아래 줄들은 그리지 않는다. */}
-            <VoidCell span={voids} rows={BODY_ROWS} />
           </tr>
 
           <Row
             label="클래스"
-            seats={filled}
+            seats={seats}
             text={(c) => c.character?.className ?? ""}
             render={(c) => <ClassName cell={c} />}
           />
-          <Row label="템레벨" seats={filled} text={(c) => format(c.character?.itemLevel)} tabular />
+          <Row label="템레벨" seats={seats} text={(c) => format(c.character?.itemLevel)} tabular />
           <Row
             label="전투력"
-            seats={filled}
+            seats={seats}
             text={(c) => format(c.character?.combatPower)}
             tabular
           />
-          <Row label="시너지" seats={filled} text={synergyText} />
+          <Row label="시너지" seats={seats} text={synergyText} />
         </tbody>
       </table>
     </div>
@@ -409,12 +384,6 @@ function synergyText(cell: CellView): string {
     .join(", ");
 }
 
-/**
- * 값 한 줄.
- *
- * **남는 열을 그리지 않는다.** 첫 줄(캐릭터)의 칸 하나가 몸통을 통째로 덮고 있어
- * 여기서 또 그리면 칸이 밀려 표가 어긋난다(VoidCell).
- */
 function Row({
   label,
   seats,
@@ -423,7 +392,7 @@ function Row({
   tabular,
 }: {
   label: string;
-  seats: FilledSeat[];
+  seats: Seat[];
   /** 칸에 들어가는 글자 전체. 잘렸을 때 말풍선이 이걸 띄운다 */
   text: (cell: CellView) => string;
   /** 대부분은 글자 그대로지만 클래스 줄만 문장 아이콘을 함께 그린다 */

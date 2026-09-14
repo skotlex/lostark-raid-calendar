@@ -1496,50 +1496,47 @@ button:disabled,
   display: flex;
 }
 
+/*
+ * 표의 폭은 **자리 수가 정한다.**
+ *
+ * 칸 하나의 폭은 어느 표에서나 같아야 한다. 위아래로 늘어선 레이드가 저마다 다른
+ * 격자를 가지면 같은 항목을 눈으로 좇을 수가 없다. 그래서 칸을 늘려 폭을 채우지 않고
+ * 표가 자리 수만큼만 차지하게 두고, 남는 자리는 `.board-unused`가 통째로 덮는다.
+ *
+ * 한 칸 = (한 파티 몫 - 이름 열) / 4. 첫 표는 이름 열을 함께 갖고, 나란히 선 두 번째
+ * 표는 그 열을 감추므로(아래) 0으로 둔다. `--seats`는 CompactSlot이 실어 보낸다.
+ *
+ * **빈 열을 그려 채우던 것을 되돌리지 않는다.** 사선은 칸마다 제 상자 한가운데에서
+ * 다시 시작해서, 칸 경계의 선을 지워도 무늬가 층층이 어긋난다. 한 덩어리여야 한다.
+ */
 .board-party {
-  flex: 1 1 0;
+  --seats: 4;
+  --label-w: var(--board-label);
+  flex: 0 0 calc(var(--label-w) + (50% - var(--board-label) / 2) * var(--seats) / 4);
   min-width: 0;
   /* 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다. */
   overflow-x: auto;
 }
 
-/*
- * W1 - 이름 열 = W2가 되는 폭. 두 표의 데이터 칸이 같은 크기로 떨어진다.
- *
- * 4인 레이드에도 그대로 걸린다. 넷이 폭을 다 차지하면 위아래로 늘어선 8인 표와 칸
- * 크기가 달라져 레이드마다 격자가 따로 논다. 오른쪽 절반은 사선으로 덮는다.
- */
-.board-party:first-child {
-  flex: 0 0 calc(50% + var(--board-label) / 2);
+/* 두 번째 표는 이름 열을 감춘다(아래). 폭 계산에서도 빠진다. */
+.board-party + .board-party {
+  --label-w: 0px;
 }
 
 /*
- * 쓰지 않는 절반.
+ * 쓰지 않는 자리 — 4인 레이드의 빈 절반, 넷을 못 채운 미정 원정대 줄의 나머지.
  *
  * 그냥 비워두면 아직 안 그려진 칸처럼 읽힌다. 사선은 "여기는 자리가 아니다"라는 뜻으로
  * 서식에서 오래 쓰던 표시다. 왼쪽 선은 표가 그린다 — 이 자리는 표의 마지막 칸이 아니라
  * 테두리가 지워지지 않는다.
+ *
+ * **어떤 경우에도 상자 하나다.** 표 안에 빈 열로 나눠 그리면 무늬가 칸마다 제 상자
+ * 한가운데에서 다시 시작해서, 칸 경계의 선을 지워도 사선이 층층이 어긋난다.
  */
 .board-unused {
   flex: 1 1 0;
   min-width: 0;
   border-bottom-right-radius: 0.25rem;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent 0 7px,
-    color-mix(in srgb, var(--border) 70%, transparent) 7px 8px
-  );
-}
-
-/*
- * 표 안의 남는 열. 미정 원정대가 넷을 못 채웠을 때다(CompactSlot).
- * 표 오른쪽 절반을 덮는 사선(.board-unused)과 같은 뜻이라 같은 무늬를 쓴다.
- *
- * 남는 열이 여럿이어도 칸은 하나다(VoidCell의 colspan). 나누면 그 사이에 칸 경계가
- * 서서 빈 표가 여럿 있는 것처럼 읽힌다.
- */
-.board-table .board-void {
-  background-color: transparent;
   background-image: repeating-linear-gradient(
     -45deg,
     transparent 0 7px,
@@ -1617,30 +1614,10 @@ button:disabled,
   border-right: none;
 }
 
-/*
- * 사선으로 끝나는 표는 오른쪽 선도 지운다.
- *
- * 4인 레이드에서 그 선을 남기는 것은 **자리와 안 쓰는 자리를 가르기 때문**이다.
- * 미정 원정대가 넷을 못 채우면 표의 끝 열이 이미 사선이라, 그 선은 사선과 사선
- * 사이에 서서 빈 표가 하나 더 있는 것처럼 보인다.
- */
-.board-party--void tr > *:last-child {
-  border-right: none;
-}
 .board-table thead tr:first-child > * {
   border-top: none;
 }
 .board-table tbody tr:last-child > * {
-  border-bottom: none;
-}
-
-/*
- * 몸통의 사선은 칸 하나가 줄 전부를 덮는다(CompactSlot의 VoidCell).
- *
- * 그 칸은 **첫 줄에 붙어 있어** 위의 `tr:last-child` 규칙이 비켜 간다. 바닥에 닿는
- * 것은 마찬가지라 여기서 직접 지운다. 안 지우면 카드 테두리와 겹쳐 2px로 보인다.
- */
-.board-table tbody .board-void {
   border-bottom: none;
 }
 
@@ -1980,10 +1957,25 @@ button:disabled,
  * 칸 하나가 100px 안팎이라 읽을 만하다.
  */
 @media (max-width: 54rem) {
+  /*
+   * 두 표가 위아래로 쌓인다.
+   *
+   * `display: block`이 아니라 **줄바꿈이 되는 flex**다. 표 하나가 한 줄을 다 차지하면
+   * 자연히 다음 줄로 넘어가고, 넷을 못 채운 표는 좁게 서서 그 옆에 사선 덩어리가
+   * 나란히 들어온다. block으로 두면 그 덩어리가 표 아래로 떨어져 통째로 남는다.
+   */
   .board-parties {
     /* 좁은 쪽에서는 항목 이름도 줄인다. 그만큼이 그대로 칸으로 간다. */
     --board-label: 3.25rem;
-    display: block;
+    flex-wrap: wrap;
+  }
+
+  /* 한 표가 한 줄이라 파티 몫이 절반이 아니라 전부다. 이름 열은 두 표 모두 갖는다. */
+  .board-party {
+    --label-w: var(--board-label);
+    flex-basis: calc(
+      var(--board-label) + (100% - var(--board-label)) * var(--seats) / 4
+    );
   }
 
   .board-table {
@@ -2003,6 +1995,13 @@ button:disabled,
   .board-party tr > *:last-child {
     border-right: none;
   }
+  /*
+   * 넷을 못 채운 표만 다르다. 오른쪽이 카드 경계가 아니라 사선 덩어리라, 그 선이
+   * 자리와 안 쓰는 자리를 가른다. 넓은 쪽에서 4인 레이드가 그러는 것과 같다.
+   */
+  .board-party--void tr > *:last-child {
+    border-right: 1px solid var(--border);
+  }
   .board-party + .board-party thead tr:first-child > * {
     border-top: 1px solid var(--border);
   }
@@ -2010,6 +2009,10 @@ button:disabled,
   /* 아래 표에도 항목 이름이 필요하다. 위 표는 화면 밖으로 밀려나 있을 수 있다. */
   .board-party + .board-party :is(.board-head--first, .board-label) {
     display: table-cell;
+  }
+  /* 그 열이 돌아왔으니 폭 계산에도 다시 넣는다(바깥에서 0으로 뺀 것을 되돌린다). */
+  .board-party + .board-party {
+    --label-w: var(--board-label);
   }
 
   /* 둥근 모서리는 카드 바닥에 닿는 마지막 표에만. */
@@ -2025,25 +2028,29 @@ button:disabled,
   }
 
   /*
-   * 사선으로 끝나는 표는 그 규칙이 엉뚱한 칸에 걸린다.
-   *
-   * 몸통의 사선이 줄 전부를 한 칸으로 덮으므로 마지막 줄의 끝 칸은 사선이 아니라
-   * **마지막 자리**다. 거기에 모서리를 주면 표 한가운데가 둥글게 깎인다. 쌓이는
-   * 폭에서는 옆에 사선 덩어리가 없어 이 칸이 곧 카드 바닥의 오른쪽 끝이다.
+   * 넷을 못 채운 표는 오른쪽 아래가 카드 모서리가 아니다. 그 자리는 옆에 선 사선
+   * 덩어리가 가지므로(`.board-unused`) 여기서는 깎지 않는다. 그대로 두면 표
+   * 한가운데가 둥글게 패인 것처럼 보인다.
    */
   .board-party--void tbody tr:last-child > *:last-child {
     border-bottom-right-radius: 0;
-  }
-  .board-party--void tbody .board-void {
-    border-bottom-right-radius: 0.25rem;
   }
   .board-party:not(:has(~ .board-party)) tbody tr:last-child > *:first-child {
     border-bottom-left-radius: 0.25rem;
   }
 
-  /* 쌓이면 옆이 아니라 아래가 되어, 사선 덩어리 하나가 통째로 남는다. */
+  /*
+   * 쌓이면 사선 덩어리가 옆이 아니라 아래로 떨어진다. 표가 한 줄을 다 쓰는 경우가
+   * 그렇고(4인 레이드), 그때는 안 쓰는 자리가 아예 없으므로 내린다.
+   *
+   * 넷을 못 채운 표 옆에서는 살려 둔다. 그 줄에는 정말로 남는 자리가 있고, 표가
+   * 좁게 서 있어 같은 줄에 나란히 들어온다.
+   */
   .board-unused {
     display: none;
+  }
+  .board-party--void + .board-unused {
+    display: block;
   }
 
   /* 손가락으로는 끌 수 없다(HTML5 드래그가 터치에서 안 듣는다). 그 자리를 이름에 준다. */
