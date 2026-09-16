@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { getHomework } from "@/lib/homework";
@@ -6,12 +7,40 @@ import { findMyMember } from "@/lib/members";
 import { requireSession } from "@/lib/session";
 import { classColor } from "@/lib/classColors";
 import { classEmblem } from "@/lib/classEmblems";
-import { CombatPowerIcon, GoldIcon, ItemLevelIcon } from "../icons";
+import { CombatPowerIcon, GoldIcon, ItemLevelIcon, LopecIcon } from "../icons";
+import { SPEC_VIEW_COOKIE, type SpecView, specLabel, specValue, toSpecView } from "../specView";
 import { EntryList } from "./EntryList";
 
 export const dynamic = "force-dynamic";
 
 const gold = new Intl.NumberFormat("ko-KR");
+
+/**
+ * 템레벨 옆에 서는 두 번째 숫자. 전투력이거나 로펙이다(specView.ts).
+ *
+ * 아이콘·설명·값이 한곳에서 함께 갈린다. 셋을 따로 두면 설정을 바꿨을 때 하나가
+ * 남아 검 아이콘 옆에 로펙 점수가 서는 식으로 어긋난다.
+ *
+ * 값이 없으면 줄을 세우지 않는다. 전투력을 못 받아온 캐릭터가 지금도 그렇고,
+ * 로펙을 아직 못 받은 캐릭터도 같은 대접을 받는다.
+ */
+function SpecStat({
+  view,
+  character,
+}: {
+  view: SpecView;
+  character: { combatPower: number | null; lopecScore: number | null };
+}) {
+  const value = specValue(view, character);
+  if (value === null) return null;
+
+  return (
+    <span className="flex items-center gap-1" title={specLabel(view)}>
+      {view === "lopec" ? <LopecIcon /> : <CombatPowerIcon />}
+      {value.toFixed(2)}
+    </span>
+  );
+}
 
 /**
  * 숙제 관리.
@@ -28,6 +57,8 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
   const session = await requireSession(`/i/${slug}/homework`);
   const member = await findMyMember(instance.id, session.discordUserId, session.label);
   const homework = await getHomework(instance.id, member?.id ?? null);
+  // 편성표와 같은 쿠키를 읽는다. 화면마다 다른 숫자가 서면 어느 쪽이 맞는지 알 수 없다.
+  const specView = toSpecView((await cookies()).get(SPEC_VIEW_COOKIE)?.value);
 
   if (homework.characters.length === 0) {
     return (
@@ -222,12 +253,7 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
                     <ItemLevelIcon />
                     {character.itemLevel?.toFixed(2) ?? "-"}
                   </span>
-                  {character.combatPower !== null && (
-                    <span className="flex items-center gap-1" title="전투력">
-                      <CombatPowerIcon />
-                      {character.combatPower.toFixed(2)}
-                    </span>
-                  )}
+                  <SpecStat view={specView} character={character} />
                 </div>
               </div>
 

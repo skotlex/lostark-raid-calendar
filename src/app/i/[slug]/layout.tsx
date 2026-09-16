@@ -17,6 +17,8 @@ import {
 } from "./icons";
 import { MainScroll } from "./MainScroll";
 import { QuickMenu } from "./QuickMenu";
+import { SpecViewProvider } from "./SpecViewContext";
+import { SPEC_VIEW_COOKIE, toSpecView } from "./specView";
 import { TabLink } from "./lastDay";
 
 // Prisma로 DB를 읽으므로 빌드 시점에 미리 굽지 않는다.
@@ -29,7 +31,10 @@ export default async function InstanceLayout({ children, params }: LayoutProps<"
   const session = await requireSession(`/i/${slug}`);
   const instance = await requireInstance(slug);
   // 켜진 버튼을 첫 렌더부터 맞춘다. 루트 레이아웃이 <html>에 박는 값과 같은 쿠키다.
-  const theme = toThemeChoice((await cookies()).get(THEME_COOKIE)?.value);
+  const jar = await cookies();
+  const theme = toThemeChoice(jar.get(THEME_COOKIE)?.value);
+  // 칸에 세울 점수. 켜진 칸을 첫 렌더부터 맞춘다(specView.ts).
+  const specView = toSpecView(jar.get(SPEC_VIEW_COOKIE)?.value);
 
   // `remember`가 켜진 탭은 마지막으로 보던 요일로 돌아간다(lastDay.tsx 참조).
   //
@@ -124,12 +129,19 @@ export default async function InstanceLayout({ children, params }: LayoutProps<"
           </nav>
 
           <div className="ml-auto shrink-0">
-            <AccountMenu label={session.label} avatarUrl={session.avatarUrl} theme={theme} />
+            <AccountMenu
+              label={session.label}
+              avatarUrl={session.avatarUrl}
+              theme={theme}
+              specView={specView}
+            />
           </div>
         </div>
       </header>
 
-      <MainScroll>{children}</MainScroll>
+      <MainScroll>
+        <SpecViewProvider value={specView}>{children}</SpecViewProvider>
+      </MainScroll>
 
       {/* 어느 화면에서든 같은 자리에 선다. 편성과 상관없이 레이드 중에 꺼내 쓰는 도구다. */}
       <QuickMenu />

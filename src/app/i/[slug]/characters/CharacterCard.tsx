@@ -9,6 +9,8 @@ import { getSynergies, synergyLabel } from "@/lib/synergy";
 import { ConfirmButton } from "../ConfirmButton";
 
 import { PortraitBleed } from "../Portrait";
+import { useSpecView } from "../SpecViewContext";
+import { specLabel, specValue } from "../specView";
 import { type RowState, deleteAction, syncAction } from "./actions";
 
 const IDLE: RowState = { status: "idle", message: "" };
@@ -33,6 +35,9 @@ export function CharacterCard({
 }) {
   const [syncState, sync, syncing] = useActionState(syncAction, IDLE);
   const [deleteState, remove, deleting] = useActionState(deleteAction, IDLE);
+
+  // 편성표와 같은 값을 보여준다. 화면마다 다른 숫자가 서면 어느 쪽이 맞는지 알 수 없다.
+  const specView = useSpecView();
 
   const busy = syncing || deleting;
   const isSupport = character.role === "SUPPORT";
@@ -100,8 +105,10 @@ export function CharacterCard({
                   <div className="char-value">{formatLevel(character.itemLevel)}</div>
                 </div>
                 <div>
-                  <div className="char-label">전투력</div>
-                  <div className="char-value">{formatLevel(character.combatPower)}</div>
+                  <div className="char-label">{specLabel(specView)}</div>
+                  <div className="char-value">
+                    {formatLevel(specValue(specView, character))}
+                  </div>
                 </div>
               </div>
             </div>

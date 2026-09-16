@@ -203,6 +203,25 @@ export function CombatPowerIcon() {
 }
 
 /**
+ * 로펙 점수. 계기판과 바늘.
+ *
+ * 전투력 자리에 대신 서는 값이라(specView.ts) 그 옆에 놓였을 때 헷갈리지 않아야 한다.
+ * 엇갈린 검과 실루엣이 전혀 겹치지 않으면서, 로아가 주는 값이 아니라 **바깥에서 스펙을
+ * 재어 매긴 점수**라는 것을 측정 기호로 말한다.
+ *
+ * 검과 같은 치수(16px)다. 둘이 같은 자리에 번갈아 서므로 크기가 다르면 설정을 바꿀
+ * 때마다 그 줄의 글자가 위아래로 흔들린다.
+ */
+export function LopecIcon() {
+  return (
+    <svg {...STAT_ICON} className="size-4 shrink-0" strokeWidth={2}>
+      <path d="M4 17a8 8 0 0 1 16 0" />
+      <path d="m12 17 4.2-3.8" />
+    </svg>
+  );
+}
+
+/**
  * 주간 골드를 받는 캐릭터 표시.
  *
  * 원정대 하나에서 여섯뿐이라(goldEarners.ts) 나머지는 레이드를 가도 골드가 0이다.

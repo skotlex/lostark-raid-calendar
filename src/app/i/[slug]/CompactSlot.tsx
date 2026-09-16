@@ -20,6 +20,8 @@ import { NameInput } from "./NameInput";
 import { useBubble, useReveal } from "./Reveal";
 import { presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { SlotHeader } from "./SlotHeader";
+import { useSpecView } from "./SpecViewContext";
+import { specLabel, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -313,6 +315,9 @@ function SeatTable({
   seats: Seat[];
   editable: boolean;
 }) {
+  // 라벨과 값이 같은 곳에서 나와야 줄 이름이 거짓말을 하지 않는다(specView.ts).
+  const specView = useSpecView();
+
   return (
     /*
      * 그래도 좁으면 그 파티만 가로로 밀린다. 칸을 더 줄여 뭉개는 것보다 낫다.
@@ -371,9 +376,9 @@ function SeatTable({
           />
           <Row label="템레벨" seats={seats} text={(c) => format(c.character?.itemLevel)} tabular />
           <Row
-            label="전투력"
+            label={specLabel(specView)}
             seats={seats}
-            text={(c) => format(c.character?.combatPower)}
+            text={(c) => format(specValue(specView, c.character))}
             tabular
           />
           <Row label="시너지" seats={seats} text={synergyText} />

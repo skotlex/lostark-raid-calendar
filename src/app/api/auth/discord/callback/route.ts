@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { DiscordError, exchangeCode, fetchGuildMember } from "@/lib/discord";
 import { rememberGuildMember } from "@/lib/guildAccess";
 import { readSettings } from "@/lib/settings";
+import { SPEC_VIEW_COOKIE } from "@/app/i/[slug]/specView";
 import { BOARD_VIEW_COOKIE } from "@/app/i/[slug]/view";
 import { THEME_COOKIE } from "@/app/theme";
 import {
@@ -81,6 +82,7 @@ export async function GET(request: NextRequest) {
     const saved = await readSettings(member.discordUserId).catch(() => null);
     if (saved?.theme) res.cookies.set(THEME_COOKIE, saved.theme, PREF_COOKIE);
     if (saved?.boardView) res.cookies.set(BOARD_VIEW_COOKIE, saved.boardView, PREF_COOKIE);
+    if (saved?.specView) res.cookies.set(SPEC_VIEW_COOKIE, saved.specView, PREF_COOKIE);
 
     return res;
   } catch (error) {

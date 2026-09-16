@@ -169,6 +169,7 @@ const characterSelect = {
   title: true,
   itemLevel: true,
   combatPower: true,
+  lopecScore: true,
   serverName: true,
   imageUrl: true,
   classEngraving: true,

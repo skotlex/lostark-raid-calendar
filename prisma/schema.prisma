@@ -49,6 +49,11 @@ model UserSetting {
   theme         String?
   /// "compact" | "full". 편성표 보기 방식.
   boardView     String?
+  /// "combat" | "lopec". 칸에 세울 점수를 무엇으로 볼 것인가.
+  ///
+  /// 편성표뿐 아니라 캐릭터 관리·숙제까지 같이 따라가므로 보기 방식과 달리 화면에
+  /// 매이지 않는다. 그래서 토글도 편성표 머리줄이 아니라 계정 메뉴에 있다.
+  specView      String?
   updatedAt     DateTime @updatedAt
 }
 
@@ -123,6 +128,12 @@ model Character {
   title          String?
   itemLevel      Decimal? @db.Decimal(7, 2)
   combatPower    Decimal? @db.Decimal(10, 2)
+  /// 로펙 점수(lopec.kr). 전투력 대신 이걸 보는 사람이 있어 함께 들고 있는다.
+  ///
+  /// 로아가 아니라 로펙에서 온다. 공식 API가 아니라 페이지 렌더 결과를 읽는 것이라
+  /// 언제든 끊길 수 있어, **못 받아오면 이 칸을 건드리지 않는다.** 옛 점수가 그대로
+  /// 서고, 한 번도 못 받았으면 화면이 빈칸을 찍는다(src/lib/lopec.ts).
+  lopecScore     Decimal? @db.Decimal(10, 2)
   serverName     String?
   /// CharacterImage. 편성 칸 배경으로 쓴다. null일 수 있다.
   imageUrl       String?

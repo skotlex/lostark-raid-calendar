@@ -3,6 +3,7 @@
 import { readSession } from "@/lib/session";
 import { saveSettings } from "@/lib/settings";
 
+import { toSpecView } from "./i/[slug]/specView";
 import { toBoardView } from "./i/[slug]/view";
 import { toThemeChoice } from "./theme";
 
@@ -27,4 +28,11 @@ export async function saveBoardViewAction(value: string): Promise<void> {
   if (!session) return;
 
   await saveSettings(session.discordUserId, { boardView: toBoardView(value) });
+}
+
+export async function saveSpecViewAction(value: string): Promise<void> {
+  const session = await readSession();
+  if (!session) return;
+
+  await saveSettings(session.discordUserId, { specView: toSpecView(value) });
 }

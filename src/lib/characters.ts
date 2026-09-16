@@ -6,6 +6,7 @@ import type { ArkGridData, ArkPassiveData, EngravingData, SkillSynergy } from ".
 import { type CharacterSpec, enlightenmentNames, stripTags, toCharacterSpec } from "./armory";
 import { summarizeArkGrid } from "./arkGridCores";
 import { pickClassEngraving } from "./classEngravings";
+import { fetchLopecScore } from "./lopec";
 import { LostArkError, fetchArmory, fetchSiblings } from "./lostark";
 import { findOwnerByCharacterName } from "./members";
 import { prisma } from "./prisma";
@@ -40,6 +41,8 @@ export interface CharacterView {
   title: string | null;
   itemLevel: number | null;
   combatPower: number | null;
+  /** 로펙 점수. 로펙이 막혔거나 아직 한 번도 못 받았으면 null이다 */
+  lopecScore: number | null;
   serverName: string | null;
   imageUrl: string | null;
   classEngraving: string | null;
@@ -75,6 +78,7 @@ type CharacterRow = {
   title: string | null;
   itemLevel: unknown;
   combatPower: unknown;
+  lopecScore: unknown;
   serverName: string | null;
   imageUrl: string | null;
   classEngraving: string | null;
@@ -126,6 +130,7 @@ export function toCharacterView(row: CharacterRow, now = Date.now()): CharacterV
     title: stripTags(row.title),
     itemLevel: toNumber(row.itemLevel),
     combatPower: toNumber(row.combatPower),
+    lopecScore: toNumber(row.lopecScore),
     serverName: row.serverName,
     imageUrl: row.imageUrl,
     classEngraving: row.classEngraving,
@@ -154,6 +159,7 @@ const characterSelect = {
   title: true,
   itemLevel: true,
   combatPower: true,
+  lopecScore: true,
   serverName: true,
   imageUrl: true,
   classEngraving: true,
@@ -248,6 +254,20 @@ function synergyPatch(spec: CharacterSpec, role: Role) {
     : { skillSynergies: synergies as unknown as Prisma.InputJsonValue };
 }
 
+/**
+ * 저장할 때 로펙 점수 칸에 넣을 것.
+ *
+ * **못 받았으면 칸을 건드리지 않는다.** 로펙은 공식 API가 아니라 언제든 막힐 수 있는데,
+ * 그때 null로 덮으면 멀쩡히 점수가 서 있던 캐릭터가 갑자기 빈칸이 된다. 로아가 아니라
+ * 로펙이 죽은 것뿐이라 옛 점수를 지울 이유가 없다.
+ *
+ * 시너지 칸과 같은 태도이고(`synergyPatch`), 거슬러 올라가면 조회 실패가 기존 스펙을
+ * 지우지 않는다는 규칙이다(CLAUDE.md 3.2).
+ */
+function lopecPatch(score: number | null) {
+  return score === null ? {} : { lopecScore: score };
+}
+
 function resolveClassEngraving(spec: CharacterSpec): string | null {
   return (
     spec.classEngraving ??
@@ -275,6 +295,15 @@ export async function registerCharacter(
 ): Promise<CharacterView> {
   const name = rawName.trim();
   if (!name) throw new CharacterError("캐릭터 닉네임을 입력해 주세요");
+
+  /*
+   * 로펙은 로아와 나란히 보낸다. 호스트가 달라 한도를 나눠 쓰지 않고, 이쪽은 실패해도
+   * 던지지 않으므로 아래 조회가 먼저 끝나 예외로 빠져도 뒤에 남는 것이 없다.
+   *
+   * 로아가 돌려주는 정식 표기(canonicalName)를 기다리지 않고 사용자가 친 이름을
+   * 그대로 쓴다. 로펙도 대소문자를 가리지 않는 것을 실측으로 확인했다.
+   */
+  const lopec = fetchLopecScore(name);
 
   let armory;
   try {
@@ -318,6 +347,7 @@ export async function registerCharacter(
     engravings: toJson(spec.engravings),
     arkGrid: toJson(spec.arkGrid),
     ...synergyPatch(spec, role),
+    ...lopecPatch(await lopec),
     syncedAt: new Date(),
     syncError: null,
   };
@@ -380,6 +410,9 @@ export async function syncCharacter(
   const fresh = existing.syncedAt && Date.now() - existing.syncedAt.getTime() < maxAge;
   if (fresh) return toCharacterView(existing);
 
+  // 로아와 나란히 보낸다. 로펙이 늦거나 막혀도 아래 조회는 그대로 끝난다.
+  const lopec = fetchLopecScore(existing.name);
+
   try {
     const spec = toCharacterSpec(await fetchArmory(existing.name));
     if (!spec) throw new LostArkError("캐릭터를 찾을 수 없습니다", 404, existing.name);
@@ -399,6 +432,7 @@ export async function syncCharacter(
         engravings: toJson(spec.engravings),
         arkGrid: toJson(spec.arkGrid),
         ...synergyPatch(spec, role),
+        ...lopecPatch(await lopec),
         syncedAt: new Date(),
         syncError: null,
         // 아크패시브로 판정하므로 동기화가 항상 최신 세팅을 따라간다.

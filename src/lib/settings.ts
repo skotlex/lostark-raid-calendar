@@ -21,12 +21,13 @@ import { prisma } from "./prisma";
 export interface UserSettings {
   theme: string | null;
   boardView: string | null;
+  specView: string | null;
 }
 
 export async function readSettings(discordUserId: string): Promise<UserSettings | null> {
   return prisma.userSetting.findUnique({
     where: { discordUserId },
-    select: { theme: true, boardView: true },
+    select: { theme: true, boardView: true, specView: true },
   });
 }
 

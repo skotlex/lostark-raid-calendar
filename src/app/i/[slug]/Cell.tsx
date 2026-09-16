@@ -20,6 +20,8 @@ import { NameInput } from "./NameInput";
 import { CellPresence, presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { PortraitCard } from "./Portrait";
 import { useReveal } from "./Reveal";
+import { useSpecView } from "./SpecViewContext";
+import { specLabel, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -135,6 +137,7 @@ export function Cell({
     (s) => s.status === "error",
   );
   const character = cell.character;
+  const specView = useSpecView();
 
   // 파티 요약과 같은 판정을 쓴다(board.ts도 이 함수를 거친다). 여기서 다시 구현하면
   // 카드와 요약이 서로 다른 말을 하게 된다.
@@ -369,7 +372,11 @@ export function Cell({
         */}
         <div className="char-stat-line">
           <Stat label="레벨" value={character.itemLevel} />
-          <Stat label="전투력" value={character.combatPower} exact dim />
+          {/*
+            전투력이냐 로펙이냐는 사람마다 다르다. 라벨과 값을 함께 바꾼다 — 한쪽만
+            따라가면 칸이 무슨 숫자인지 거짓말을 한다(specView.ts).
+          */}
+          <Stat label={specLabel(specView)} value={specValue(specView, character)} exact dim />
 
           {character.arkGridSummary && (
             <div className="char-arkgrid char-faint tabular">{character.arkGridSummary}</div>

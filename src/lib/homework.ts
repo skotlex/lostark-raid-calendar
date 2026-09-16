@@ -102,6 +102,8 @@ export interface HomeworkCharacter {
   className: string | null;
   itemLevel: number | null;
   combatPower: number | null;
+  /** 로펙 점수. 전투력 대신 이걸 보는 사람이 있다(settings) */
+  lopecScore: number | null;
   entries: HomeworkEntry[];
   /**
    * 주간 골드를 받는 캐릭터인가.
@@ -337,6 +339,7 @@ export async function getHomework(
       className: true,
       itemLevel: true,
       combatPower: true,
+      lopecScore: true,
       goldEarner: true,
       rosterId: true,
       roster: { select: { label: true } },
@@ -526,6 +529,7 @@ export async function getHomework(
       className: character.className,
       itemLevel: character.itemLevel === null ? null : Number(character.itemLevel),
       combatPower: character.combatPower === null ? null : Number(character.combatPower),
+      lopecScore: character.lopecScore === null ? null : Number(character.lopecScore),
       entries,
       goldEarner,
       rosterLabel: character.roster?.label ?? null,
