@@ -1,5 +1,6 @@
 import "server-only";
 
+import { isLopecStale } from "./characters";
 import { NO_ROSTER, RAID_GOLD_LIMIT, goldEarnerIds } from "./goldEarners";
 import { compareHomeworkRows, goldAt } from "./homeworkOrder";
 import { prisma } from "./prisma";
@@ -104,6 +105,8 @@ export interface HomeworkCharacter {
   combatPower: number | null;
   /** 로펙 점수. 전투력 대신 이걸 보는 사람이 있다(settings) */
   lopecScore: number | null;
+  /** 그 점수가 스펙보다 뒤처졌나(characters.ts의 isLopecStale) */
+  lopecStale: boolean;
   entries: HomeworkEntry[];
   /**
    * 주간 골드를 받는 캐릭터인가.
@@ -340,6 +343,8 @@ export async function getHomework(
       itemLevel: true,
       combatPower: true,
       lopecScore: true,
+      lopecSyncedAt: true,
+      syncedAt: true,
       goldEarner: true,
       rosterId: true,
       roster: { select: { label: true } },
@@ -530,6 +535,11 @@ export async function getHomework(
       itemLevel: character.itemLevel === null ? null : Number(character.itemLevel),
       combatPower: character.combatPower === null ? null : Number(character.combatPower),
       lopecScore: character.lopecScore === null ? null : Number(character.lopecScore),
+      lopecStale: isLopecStale(
+        character.lopecScore === null ? null : Number(character.lopecScore),
+        character.syncedAt,
+        character.lopecSyncedAt,
+      ),
       entries,
       goldEarner,
       rosterLabel: character.roster?.label ?? null,

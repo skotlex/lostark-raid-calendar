@@ -134,6 +134,12 @@ model Character {
   /// 언제든 끊길 수 있어, **못 받아오면 이 칸을 건드리지 않는다.** 옛 점수가 그대로
   /// 서고, 한 번도 못 받았으면 화면이 빈칸을 찍는다(src/lib/lopec.ts).
   lopecScore     Decimal? @db.Decimal(10, 2)
+  /// 로펙 점수를 **마지막으로 받아온** 시각. 실패한 조회는 여기를 건드리지 않는다.
+  ///
+  /// `syncedAt`과 따로 두는 이유는 그 값이 로아 기준이기 때문이다. 로펙만 실패하면
+  /// `syncedAt`은 갱신되는데 점수는 옛날 것이라, 둘을 견줘야 얼마나 뒤처졌는지 알 수
+  /// 있다(`characters.ts`의 `isLopecStale`).
+  lopecSyncedAt  DateTime?
   serverName     String?
   /// CharacterImage. 편성 칸 배경으로 쓴다. null일 수 있다.
   imageUrl       String?

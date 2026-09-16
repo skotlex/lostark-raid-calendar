@@ -6,7 +6,7 @@ import type { ArkGridData, ArkPassiveData, EngravingData, SkillSynergy } from ".
 import { type CharacterSpec, enlightenmentNames, stripTags, toCharacterSpec } from "./armory";
 import { summarizeArkGrid } from "./arkGridCores";
 import { pickClassEngraving } from "./classEngravings";
-import { fetchLopecScore } from "./lopec";
+import { fetchLopecScore, isScoreBehind } from "./lopec";
 import { LostArkError, fetchArmory, fetchSiblings } from "./lostark";
 import { findOwnerByCharacterName } from "./members";
 import { prisma } from "./prisma";
@@ -43,6 +43,8 @@ export interface CharacterView {
   combatPower: number | null;
   /** 로펙 점수. 로펙이 막혔거나 아직 한 번도 못 받았으면 null이다 */
   lopecScore: number | null;
+  /** 그 점수가 스펙보다 뒤처졌나. 로펙만 계속 실패했다는 뜻이다(isLopecStale) */
+  lopecStale: boolean;
   serverName: string | null;
   imageUrl: string | null;
   classEngraving: string | null;
@@ -79,6 +81,7 @@ type CharacterRow = {
   itemLevel: unknown;
   combatPower: unknown;
   lopecScore: unknown;
+  lopecSyncedAt: Date | null;
   serverName: string | null;
   imageUrl: string | null;
   classEngraving: string | null;
@@ -131,6 +134,7 @@ export function toCharacterView(row: CharacterRow, now = Date.now()): CharacterV
     itemLevel: toNumber(row.itemLevel),
     combatPower: toNumber(row.combatPower),
     lopecScore: toNumber(row.lopecScore),
+    lopecStale: isLopecStale(toNumber(row.lopecScore), row.syncedAt, row.lopecSyncedAt),
     serverName: row.serverName,
     imageUrl: row.imageUrl,
     classEngraving: row.classEngraving,
@@ -160,6 +164,7 @@ const characterSelect = {
   itemLevel: true,
   combatPower: true,
   lopecScore: true,
+  lopecSyncedAt: true,
   serverName: true,
   imageUrl: true,
   classEngraving: true,
@@ -265,7 +270,23 @@ function synergyPatch(spec: CharacterSpec, role: Role) {
  * 지우지 않는다는 규칙이다(CLAUDE.md 3.2).
  */
 function lopecPatch(score: number | null) {
-  return score === null ? {} : { lopecScore: score };
+  return score === null ? {} : { lopecScore: score, lopecSyncedAt: new Date() };
+}
+
+/**
+ * 로펙 점수가 스펙보다 뒤처졌나. 규칙은 `lopec.ts`에 있고 여기서는 기준만 준다.
+ *
+ * **한 번 늦은 것으로는 세우지 않는다.** 자리를 옮기느라 5분 캐시로 다시 조회하는 일이
+ * 흔해서(`ASSIGN_SYNC_TTL_MS`) 그때 로펙이 한 번 타임아웃 나면 몇 분짜리 간격이 생긴다.
+ * 스펙을 다시 받는 주기를 넘겼을 때만 센다 — 갱신이 한 바퀴 통째로 도는 동안 로펙이
+ * 계속 실패했다는 뜻이다.
+ */
+export function isLopecStale(
+  score: number | null,
+  syncedAt: Date | null,
+  lopecSyncedAt: Date | null,
+): boolean {
+  return isScoreBehind(score, syncedAt, lopecSyncedAt, SYNC_TTL_MS);
 }
 
 function resolveClassEngraving(spec: CharacterSpec): string | null {

@@ -77,6 +77,30 @@ export function parseLopecScore(payload: string): number | null {
 }
 
 /**
+ * 로펙 점수가 스펙보다 뒤처졌나.
+ *
+ * 점수와 스펙은 같은 순간에 함께 저장되므로(`characters.ts`의 `lopecPatch`) 평소에는
+ * 두 시각이 같다. 벌어지는 것은 **로펙만 실패했을 때**뿐이고, 그때 화면에는 방금 받은
+ * 전투력 옆에 옛날 로펙 점수가 선다.
+ *
+ * **모르면 지나간다.** 점수가 없으면 뒤처질 것도 없고, 이 칸이 생기기 전에 저장된 행은
+ * 시각을 모른다. 모르는 값으로 표식을 세우지 않는다(CLAUDE.md 3.4).
+ *
+ * 얼마나 벌어져야 뒤처진 것으로 볼지는 **부르는 쪽이 정한다.** 기준이 되는 값(스펙을
+ * 다시 받는 주기)을 `characters.ts`가 갖고 있고, 그 파일은 prisma를 물고 있어 여기서
+ * 가져오면 이 파일이 DB 없이는 못 도는 파일이 된다.
+ */
+export function isScoreBehind(
+  score: number | null,
+  syncedAt: Date | null,
+  lopecSyncedAt: Date | null,
+  maxGapMs: number,
+): boolean {
+  if (score === null || !syncedAt || !lopecSyncedAt) return false;
+  return syncedAt.getTime() - lopecSyncedAt.getTime() > maxGapMs;
+}
+
+/**
  * 로펙 점수를 받아온다. **실패하면 null이고 던지지 않는다.**
  *
  * `RSC: 1`을 붙이면 페이지 HTML(162KB) 대신 플라이트 페이로드(66KB)만 온다. 우리가

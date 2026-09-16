@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseLopecScore } from "./lopec";
+import { isScoreBehind, parseLopecScore } from "./lopec";
 
 /**
  * 로펙 페이로드 읽기.
@@ -54,5 +54,43 @@ describe("로펙 점수 읽기", () => {
   /* 앞자리가 못 읽을 값이어도 뒷자리가 남아 있으면 그걸 쓴다. */
   it("specPoint가 이상하면 dbScore를 본다", () => {
     expect(parseLopecScore(String.raw`"specPoint":null,"dbScore":7100.5`)).toBeCloseTo(7100.5, 2);
+  });
+});
+
+/**
+ * 뒤처짐 판정.
+ *
+ * 거꾸로 짜면 조용히 틀린다 — 표식이 영영 안 서거나(로펙이 죽어도 아무도 모른다)
+ * 늘 서 있게 된다(전부 흐릿해져 아무 뜻이 없어진다).
+ */
+describe("로펙 점수가 뒤처졌나", () => {
+  const TTL = 6 * 60 * 60 * 1000; // characters.ts의 SYNC_TTL_MS
+  const at = (ms: number) => new Date(ms);
+
+  it("함께 저장된 값은 뒤처지지 않는다", () => {
+    const now = at(1_000_000);
+    expect(isScoreBehind(8235, now, now, TTL)).toBe(false);
+  });
+
+  it("몇 분 늦은 것으로는 세우지 않는다", () => {
+    // 자리를 옮기느라 5분 캐시로 다시 조회했고 그때 로펙만 한 번 실패했다.
+    expect(isScoreBehind(8235, at(TTL + 600_000), at(TTL), TTL)).toBe(false);
+  });
+
+  it("갱신이 한 바퀴 도는 동안 실패했으면 세운다", () => {
+    expect(isScoreBehind(8235, at(TTL * 3), at(TTL), TTL)).toBe(true);
+  });
+
+  /* 모르는 값으로 표식을 세우지 않는다(CLAUDE.md 3.4). */
+  it("점수나 시각을 모르면 지나간다", () => {
+    expect(isScoreBehind(null, at(TTL * 3), at(TTL), TTL)).toBe(false);
+    expect(isScoreBehind(8235, null, at(TTL), TTL)).toBe(false);
+    // 이 칸이 생기기 전에 저장된 행. 점수는 있는데 언제 받았는지를 모른다.
+    expect(isScoreBehind(8235, at(TTL * 3), null, TTL)).toBe(false);
+  });
+
+  /* 로펙이 로아보다 나중일 수도 있다. 그건 뒤처진 것이 아니다. */
+  it("로펙이 더 최신이면 뒤처진 것이 아니다", () => {
+    expect(isScoreBehind(8235, at(TTL), at(TTL * 3), TTL)).toBe(false);
   });
 });

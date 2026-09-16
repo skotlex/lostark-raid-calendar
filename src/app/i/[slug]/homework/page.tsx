@@ -8,7 +8,15 @@ import { requireSession } from "@/lib/session";
 import { classColor } from "@/lib/classColors";
 import { classEmblem } from "@/lib/classEmblems";
 import { CombatPowerIcon, GoldIcon, ItemLevelIcon, LopecIcon } from "../icons";
-import { SPEC_VIEW_COOKIE, type SpecView, specLabel, specValue, toSpecView } from "../specView";
+import {
+  SPEC_STALE_NOTE,
+  SPEC_VIEW_COOKIE,
+  type SpecView,
+  specLabel,
+  specStale,
+  specValue,
+  toSpecView,
+} from "../specView";
 import { EntryList } from "./EntryList";
 
 export const dynamic = "force-dynamic";
@@ -29,15 +37,20 @@ function SpecStat({
   character,
 }: {
   view: SpecView;
-  character: { combatPower: number | null; lopecScore: number | null };
+  character: { combatPower: number | null; lopecScore: number | null; lopecStale: boolean };
 }) {
   const value = specValue(view, character);
   if (value === null) return null;
 
+  const stale = specStale(view, character);
+
   return (
-    <span className="flex items-center gap-1" title={specLabel(view)}>
+    <span
+      className="flex items-center gap-1"
+      title={stale ? SPEC_STALE_NOTE : specLabel(view)}
+    >
       {view === "lopec" ? <LopecIcon /> : <CombatPowerIcon />}
-      {value.toFixed(2)}
+      <span className={stale ? "spec-stale" : undefined}>{value.toFixed(2)}</span>
     </span>
   );
 }

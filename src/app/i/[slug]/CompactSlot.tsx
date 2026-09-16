@@ -21,7 +21,7 @@ import { useBubble, useReveal } from "./Reveal";
 import { presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { SlotHeader } from "./SlotHeader";
 import { useSpecView } from "./SpecViewContext";
-import { specLabel, specValue } from "./specView";
+import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -375,10 +375,24 @@ function SeatTable({
             render={(c) => <ClassName cell={c} />}
           />
           <Row label="템레벨" seats={seats} text={(c) => format(c.character?.itemLevel)} tabular />
+          {/*
+            뒤처진 점수만 점선을 깔고 이유를 얹는다. 글자는 그대로 두므로 이 줄의
+            칸 여덟이 어긋나지 않는다(globals.css의 .spec-stale).
+
+            `render`가 undefined면 ValueCell이 글자를 그대로 그린다. 성한 칸에
+            빈 span을 씌우지 않으려는 것이다.
+          */}
           <Row
             label={specLabel(specView)}
             seats={seats}
             text={(c) => format(specValue(specView, c.character))}
+            render={(c) =>
+              specStale(specView, c.character) ? (
+                <span className="spec-stale" title={SPEC_STALE_NOTE}>
+                  {format(specValue(specView, c.character))}
+                </span>
+              ) : undefined
+            }
             tabular
           />
           <Row label="시너지" seats={seats} text={synergyText} />

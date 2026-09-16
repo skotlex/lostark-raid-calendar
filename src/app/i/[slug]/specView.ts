@@ -43,6 +43,29 @@ export function specValue(
   return view === "lopec" ? character.lopecScore : character.combatPower;
 }
 
+/**
+ * 지금 보고 있는 값이 스펙보다 뒤처졌나.
+ *
+ * **전투력에는 이런 것이 없다.** 로아가 스펙과 한 응답에 함께 주므로 둘이 갈릴 수가
+ * 없다. 로펙만 따로 받아오는 값이라(lopec.ts) 그쪽만 실패하면 방금 받은 템레벨 옆에
+ * 옛날 점수가 선다. 판정은 서버에 있다(`characters.ts`의 `isLopecStale`).
+ */
+export function specStale(
+  view: SpecView,
+  character: { lopecStale: boolean } | null | undefined,
+): boolean {
+  return view === "lopec" && !!character?.lopecStale;
+}
+
+/**
+ * 뒤처진 값에 붙는 설명.
+ *
+ * 흐릿한 점선만 있으면 무엇이 잘못됐는지 알 수 없다. 얹으면 뜨는 글로 답한다.
+ * **경고가 아니다** — 값은 그대로 서 있고 아무것도 막지 않는다(CLAUDE.md 3.4).
+ */
+export const SPEC_STALE_NOTE =
+  "로펙 점수를 다시 받아오지 못했습니다. 스펙보다 오래된 값입니다";
+
 export function applySpecView(view: SpecView) {
   document.cookie = `${SPEC_VIEW_COOKIE}=${view}; path=/; max-age=${MAX_AGE}; samesite=lax`;
 }

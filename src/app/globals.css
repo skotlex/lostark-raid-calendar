@@ -2501,3 +2501,23 @@ button:disabled,
 .presence-changed:hover {
   background: color-mix(in oklab, var(--ok) 15%, transparent);
 }
+
+/*
+ * 스펙보다 뒤처진 로펙 점수(specView.ts).
+ *
+ * **숫자를 지우거나 흐리지 않는다.** 흐리면 편성을 짜며 읽어야 할 값이 먼저 눈에서
+ * 빠지는데, 값 자체는 멀쩡한 옛 점수라 읽을 이유가 있다. 대신 점선을 깔아 "여기에
+ * 할 말이 있다"고만 알린다 — 글자 모양에 손대지 않으므로 칸 높이도 흔들리지 않는다.
+ *
+ * 색은 경고(빨강)가 아니라 흐린 글자색이다. 경고가 아니기 때문이다. 로펙이 잠깐
+ * 막힌 것이지 이 캐릭터에 문제가 있는 것이 아니다(CLAUDE.md 3.4).
+ *
+ * 카드에서는 이 값이 이미 흐린 색으로 서 있어(.char-stat--dim) 점선이 글자보다
+ * 진하면 밑줄이 숫자보다 먼저 읽힌다. 그래서 색을 따로 박지 않고 글자색을 따라간다.
+ */
+.spec-stale {
+  text-decoration: underline dotted;
+  text-decoration-color: currentColor;
+  text-underline-offset: 2px;
+  cursor: help;
+}

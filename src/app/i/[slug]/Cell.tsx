@@ -21,7 +21,7 @@ import { CellPresence, presenceColor, useCellViewers, useFocusReport } from "./P
 import { PortraitCard } from "./Portrait";
 import { useReveal } from "./Reveal";
 import { useSpecView } from "./SpecViewContext";
-import { specLabel, specValue } from "./specView";
+import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -58,6 +58,7 @@ function Stat({
   value,
   exact,
   dim,
+  stale,
 }: {
   label: string;
   value: number | null;
@@ -65,11 +66,13 @@ function Stat({
   exact?: boolean;
   /** 좁은 칸에서만 흐려진다. 라벨이 숨는 폭이라 색으로 두 숫자를 갈라야 한다. */
   dim?: boolean;
+  /** 값이 스펙보다 뒤처졌다. 점선을 깔고 얹으면 이유를 띄운다(specView.ts) */
+  stale?: boolean;
 }) {
   return (
     <div className={`char-stat ${dim ? "char-stat--dim" : ""}`}>
       <span className="char-label">{label}</span>
-      <span className="char-value">
+      <span className={`char-value ${stale ? "spec-stale" : ""}`} title={stale ? SPEC_STALE_NOTE : undefined}>
         {exact ? (
           format(value)
         ) : (
@@ -376,7 +379,13 @@ export function Cell({
             전투력이냐 로펙이냐는 사람마다 다르다. 라벨과 값을 함께 바꾼다 — 한쪽만
             따라가면 칸이 무슨 숫자인지 거짓말을 한다(specView.ts).
           */}
-          <Stat label={specLabel(specView)} value={specValue(specView, character)} exact dim />
+          <Stat
+            label={specLabel(specView)}
+            value={specValue(specView, character)}
+            stale={specStale(specView, character)}
+            exact
+            dim
+          />
 
           {character.arkGridSummary && (
             <div className="char-arkgrid char-faint tabular">{character.arkGridSummary}</div>

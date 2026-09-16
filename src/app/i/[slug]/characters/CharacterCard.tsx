@@ -10,7 +10,7 @@ import { ConfirmButton } from "../ConfirmButton";
 
 import { PortraitBleed } from "../Portrait";
 import { useSpecView } from "../SpecViewContext";
-import { specLabel, specValue } from "../specView";
+import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "../specView";
 import { type RowState, deleteAction, syncAction } from "./actions";
 
 const IDLE: RowState = { status: "idle", message: "" };
@@ -106,7 +106,10 @@ export function CharacterCard({
                 </div>
                 <div>
                   <div className="char-label">{specLabel(specView)}</div>
-                  <div className="char-value">
+                  <div
+                    className={`char-value ${specStale(specView, character) ? "spec-stale" : ""}`}
+                    title={specStale(specView, character) ? SPEC_STALE_NOTE : undefined}
+                  >
                     {formatLevel(specValue(specView, character))}
                   </div>
                 </div>
