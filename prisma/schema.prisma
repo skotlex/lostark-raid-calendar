@@ -134,11 +134,16 @@ model Character {
   /// 언제든 끊길 수 있어, **못 받아오면 이 칸을 건드리지 않는다.** 옛 점수가 그대로
   /// 서고, 한 번도 못 받았으면 화면이 빈칸을 찍는다(src/lib/lopec.ts).
   lopecScore     Decimal? @db.Decimal(10, 2)
+  /// **로펙이 그 점수를 잴 때 본 전투력.** 우리 `combatPower`와 견주려고 들고 있는다.
+  ///
+  /// 로펙은 armory 응답을 캐시하고 사람이 페이지의 `갱신`을 눌러야 버린다. 그래서 장비를
+  /// 바꾼 뒤 아무도 로펙에 안 들르면 점수가 옛 스펙으로 남는데, 이 값이 다르면 그 상황이다.
+  /// 저장해 두고 **읽을 때 견준다** — 판정을 바꿔도 다시 조회할 필요가 없다.
+  lopecCombatPower Decimal? @db.Decimal(10, 2)
   /// 로펙 점수를 **마지막으로 받아온** 시각. 실패한 조회는 여기를 건드리지 않는다.
   ///
-  /// `syncedAt`과 따로 두는 이유는 그 값이 로아 기준이기 때문이다. 로펙만 실패하면
-  /// `syncedAt`은 갱신되는데 점수는 옛날 것이라, 둘을 견줘야 얼마나 뒤처졌는지 알 수
-  /// 있다(`characters.ts`의 `isLopecStale`).
+  /// 위 전투력을 못 읽었을 때 쓰는 2순위다. `syncedAt`은 로아 기준이라 로펙만 실패해도
+  /// 갱신되므로, 둘을 견줘야 우리가 점수를 못 받아온 기간이 보인다(`lopec.ts`의 `scoreLag`).
   lopecSyncedAt  DateTime?
   serverName     String?
   /// CharacterImage. 편성 칸 배경으로 쓴다. null일 수 있다.

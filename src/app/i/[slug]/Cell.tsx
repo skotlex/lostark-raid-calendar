@@ -21,7 +21,7 @@ import { CellPresence, presenceColor, useCellViewers, useFocusReport } from "./P
 import { PortraitCard } from "./Portrait";
 import { useReveal } from "./Reveal";
 import { useSpecView } from "./SpecViewContext";
-import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "./specView";
+import { LAG_NOTE, specLabel, specLag, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -58,7 +58,7 @@ function Stat({
   value,
   exact,
   dim,
-  stale,
+  note,
 }: {
   label: string;
   value: number | null;
@@ -66,13 +66,13 @@ function Stat({
   exact?: boolean;
   /** 좁은 칸에서만 흐려진다. 라벨이 숨는 폭이라 색으로 두 숫자를 갈라야 한다. */
   dim?: boolean;
-  /** 값이 스펙보다 뒤처졌다. 점선을 깔고 얹으면 이유를 띄운다(specView.ts) */
-  stale?: boolean;
+  /** 값이 지금 스펙과 다른 순간의 것이다. 점선을 깔고 얹으면 이유를 띄운다 */
+  note?: string;
 }) {
   return (
     <div className={`char-stat ${dim ? "char-stat--dim" : ""}`}>
       <span className="char-label">{label}</span>
-      <span className={`char-value ${stale ? "spec-stale" : ""}`} title={stale ? SPEC_STALE_NOTE : undefined}>
+      <span className={`char-value ${note ? "spec-stale" : ""}`} title={note}>
         {exact ? (
           format(value)
         ) : (
@@ -141,6 +141,9 @@ export function Cell({
   );
   const character = cell.character;
   const specView = useSpecView();
+  // 점선과 말풍선이 같은 판정에서 나와야 한쪽만 서는 일이 없다.
+  const specLagKind = character ? specLag(specView, character) : null;
+  const specNote = specLagKind ? LAG_NOTE[specLagKind] : undefined;
 
   // 파티 요약과 같은 판정을 쓴다(board.ts도 이 함수를 거친다). 여기서 다시 구현하면
   // 카드와 요약이 서로 다른 말을 하게 된다.
@@ -382,7 +385,7 @@ export function Cell({
           <Stat
             label={specLabel(specView)}
             value={specValue(specView, character)}
-            stale={specStale(specView, character)}
+            note={specNote}
             exact
             dim
           />

@@ -21,7 +21,7 @@ import { useBubble, useReveal } from "./Reveal";
 import { presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { SlotHeader } from "./SlotHeader";
 import { useSpecView } from "./SpecViewContext";
-import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "./specView";
+import { LAG_NOTE, specLabel, specLag, specValue } from "./specView";
 import {
   type CellState,
   assignAction,
@@ -386,13 +386,14 @@ function SeatTable({
             label={specLabel(specView)}
             seats={seats}
             text={(c) => format(specValue(specView, c.character))}
-            render={(c) =>
-              specStale(specView, c.character) ? (
-                <span className="spec-stale" title={SPEC_STALE_NOTE}>
+            render={(c) => {
+              const lag = specLag(specView, c.character);
+              return lag ? (
+                <span className="spec-stale" title={LAG_NOTE[lag]}>
                   {format(specValue(specView, c.character))}
                 </span>
-              ) : undefined
-            }
+              ) : undefined;
+            }}
             tabular
           />
           <Row label="시너지" seats={seats} text={synergyText} />

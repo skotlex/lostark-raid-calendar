@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 
-import { getHomework } from "@/lib/homework";
+import { type HomeworkCharacter, getHomework } from "@/lib/homework";
 import { requireInstance } from "@/lib/instance";
 import { findMyMember } from "@/lib/members";
 import { requireSession } from "@/lib/session";
@@ -9,11 +9,11 @@ import { classColor } from "@/lib/classColors";
 import { classEmblem } from "@/lib/classEmblems";
 import { CombatPowerIcon, GoldIcon, ItemLevelIcon, LopecIcon } from "../icons";
 import {
-  SPEC_STALE_NOTE,
+  LAG_NOTE,
   SPEC_VIEW_COOKIE,
   type SpecView,
   specLabel,
-  specStale,
+  specLag,
   specValue,
   toSpecView,
 } from "../specView";
@@ -37,20 +37,20 @@ function SpecStat({
   character,
 }: {
   view: SpecView;
-  character: { combatPower: number | null; lopecScore: number | null; lopecStale: boolean };
+  character: HomeworkCharacter;
 }) {
   const value = specValue(view, character);
   if (value === null) return null;
 
-  const stale = specStale(view, character);
+  const lag = specLag(view, character);
 
   return (
     <span
       className="flex items-center gap-1"
-      title={stale ? SPEC_STALE_NOTE : specLabel(view)}
+      title={lag ? LAG_NOTE[lag] : specLabel(view)}
     >
       {view === "lopec" ? <LopecIcon /> : <CombatPowerIcon />}
-      <span className={stale ? "spec-stale" : undefined}>{value.toFixed(2)}</span>
+      <span className={lag ? "spec-stale" : undefined}>{value.toFixed(2)}</span>
     </span>
   );
 }

@@ -10,7 +10,7 @@ import { ConfirmButton } from "../ConfirmButton";
 
 import { PortraitBleed } from "../Portrait";
 import { useSpecView } from "../SpecViewContext";
-import { SPEC_STALE_NOTE, specLabel, specStale, specValue } from "../specView";
+import { LAG_NOTE, specLabel, specLag, specValue } from "../specView";
 import { type RowState, deleteAction, syncAction } from "./actions";
 
 const IDLE: RowState = { status: "idle", message: "" };
@@ -38,6 +38,7 @@ export function CharacterCard({
 
   // 편성표와 같은 값을 보여준다. 화면마다 다른 숫자가 서면 어느 쪽이 맞는지 알 수 없다.
   const specView = useSpecView();
+  const lag = specLag(specView, character);
 
   const busy = syncing || deleting;
   const isSupport = character.role === "SUPPORT";
@@ -107,8 +108,8 @@ export function CharacterCard({
                 <div>
                   <div className="char-label">{specLabel(specView)}</div>
                   <div
-                    className={`char-value ${specStale(specView, character) ? "spec-stale" : ""}`}
-                    title={specStale(specView, character) ? SPEC_STALE_NOTE : undefined}
+                    className={`char-value ${lag ? "spec-stale" : ""}`}
+                    title={lag ? LAG_NOTE[lag] : undefined}
                   >
                     {formatLevel(specValue(specView, character))}
                   </div>

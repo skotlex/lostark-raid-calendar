@@ -1,3 +1,6 @@
+// 타입만 가져온다. lopec.ts는 server-only지만 `import type`은 컴파일에서 지워진다.
+import type { ScoreLag } from "@/lib/lopec";
+
 /**
  * 칸에 세울 점수를 무엇으로 볼 것인가.
  *
@@ -44,27 +47,33 @@ export function specValue(
 }
 
 /**
- * 지금 보고 있는 값이 스펙보다 뒤처졌나.
+ * 지금 보고 있는 값이 지금 스펙과 다른 순간의 것인가. 맞으면 왜인지까지 준다.
  *
  * **전투력에는 이런 것이 없다.** 로아가 스펙과 한 응답에 함께 주므로 둘이 갈릴 수가
- * 없다. 로펙만 따로 받아오는 값이라(lopec.ts) 그쪽만 실패하면 방금 받은 템레벨 옆에
- * 옛날 점수가 선다. 판정은 서버에 있다(`characters.ts`의 `isLopecStale`).
+ * 없다. 로펙만 따로 받아오는 값이라(lopec.ts) 어긋날 자리가 생긴다. 판정은 서버에 있다.
  */
-export function specStale(
+export function specLag(
   view: SpecView,
-  character: { lopecStale: boolean } | null | undefined,
-): boolean {
-  return view === "lopec" && !!character?.lopecStale;
+  character: { lopecLag: ScoreLag | null } | null | undefined,
+): ScoreLag | null {
+  return view === "lopec" ? (character?.lopecLag ?? null) : null;
 }
 
 /**
  * 뒤처진 값에 붙는 설명.
  *
- * 흐릿한 점선만 있으면 무엇이 잘못됐는지 알 수 없다. 얹으면 뜨는 글로 답한다.
+ * 점선만 있으면 무엇이 잘못됐는지 알 수 없다. 얹으면 뜨는 글로 답한다.
  * **경고가 아니다** — 값은 그대로 서 있고 아무것도 막지 않는다(CLAUDE.md 3.4).
+ *
+ * 두 경우의 고치는 법이 다르므로 글도 갈린다. `behind`는 **로펙 쪽이 묵은 것**이라 우리가
+ * 아무리 다시 받아와도 같은 점수가 온다. 사람이 자기 브라우저에서 로펙의 `갱신`을 눌러야
+ * 풀린다 — 그 버튼을 우리가 대신 누르지 않는 이유는 CLAUDE.md 3.3-2에 있다.
  */
-export const SPEC_STALE_NOTE =
-  "로펙 점수를 다시 받아오지 못했습니다. 스펙보다 오래된 값입니다";
+export const LAG_NOTE: Record<ScoreLag, string> = {
+  behind:
+    "로펙이 이 캐릭터의 옛 스펙으로 잰 점수입니다. lopec.kr에서 갱신을 누르면 최신이 됩니다",
+  missed: "로펙 점수를 다시 받아오지 못했습니다. 스펙보다 오래된 값입니다",
+};
 
 export function applySpecView(view: SpecView) {
   document.cookie = `${SPEC_VIEW_COOKIE}=${view}; path=/; max-age=${MAX_AGE}; samesite=lax`;

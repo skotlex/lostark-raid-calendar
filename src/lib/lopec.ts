@@ -49,10 +49,40 @@ const BACKSLASH = String.fromCharCode(92);
  * `specPoint`는 클라이언트 컴포넌트로 넘어가는 prop이고, `dbScore`는 같은 값이 담긴
  * 다른 자리다. 한쪽 이름이 바뀌어도 다른 쪽으로 버틴다.
  */
-const KEYS = ["specPoint", "dbScore"];
+const SCORE_KEYS = ["specPoint", "dbScore"];
 
 /**
- * 페이로드에서 점수를 뽑는다.
+ * 페이로드에서 숫자 하나를 꺼낸다.
+ *
+ * `"key":null`처럼 값이 빠져 있으면 잡히지 않는다. 숫자만 무는 것이 그 구실도 한다.
+ */
+function readNumber(flat: string, key: string): number | null {
+  const match = flat.match(new RegExp('"' + key + '":[ ]*(-?[0-9]+(?:[.][0-9]+)?)'));
+  if (!match) return null;
+
+  const value = Number(match[1]);
+  return Number.isFinite(value) && value > 0 && value < MAX_SCORE ? value : null;
+}
+
+export interface LopecSnapshot {
+  score: number;
+  /**
+   * **로펙이 점수를 잴 때 본 전투력.**
+   *
+   * 로펙은 캐릭터마다 armory 응답을 캐시해 두고(태그 `lostark:{닉네임}`) 사람이 페이지의
+   * `갱신`을 눌러야 버린다. 그래서 장비를 바꾼 뒤 아무도 로펙에 들르지 않으면 점수가
+   * 옛 스펙으로 계산된 채 남는다.
+   *
+   * 이 값이 그걸 알려준다. 우리가 같은 순간에 받은 전투력과 다르면 **점수가 지금 스펙을
+   * 반영하지 않은 것**이다. 로펙에 아무것도 시키지 않고, 요청을 하나도 늘리지 않고 안다.
+   *
+   * 못 읽으면 null이다. 그때는 시각으로 떨어진다(`isScoreBehind`).
+   */
+  combatPower: number | null;
+}
+
+/**
+ * 페이로드를 읽는다.
  *
  * **같은 값이 두 가지 모양으로 온다.** `RSC: 1`로 받으면 플라이트 텍스트라 따옴표가
  * 날것이지만, 페이지 HTML로 받으면 `self.__next_f.push()`의 문자열 안이라 따옴표마다
@@ -61,43 +91,67 @@ const KEYS = ["specPoint", "dbScore"];
  *
  * CSS 클래스(`CharacterProfileCard_score__z_bcp`)로 긁지 않는다. 그 해시는 빌드마다
  * 바뀌는 값이라 로펙이 배포할 때마다 끊긴다.
+ *
+ * **`itemLevel`은 쓰지 않는다.** 페이로드에 여러 번 나오는데 앞자리는 캐릭터 값이 아니라
+ * 레이드 입장 기준선(1800·1795·1790)이라, 집으면 멀쩡한 캐릭터가 어긋난 것으로 읽힌다.
+ * 전투력은 한 번만 나와 헷갈릴 자리가 없다.
  */
-export function parseLopecScore(payload: string): number | null {
+export function parseLopec(payload: string): LopecSnapshot | null {
   const flat = payload.split(BACKSLASH).join("");
 
-  for (const key of KEYS) {
-    // 숫자만 받는다. `"specPoint":null`처럼 값이 빠져 있으면 잡히지 않고 다음 자리로 간다.
-    const match = flat.match(new RegExp('"' + key + '":[ ]*(-?[0-9]+(?:[.][0-9]+)?)'));
-    if (!match) continue;
-
-    const value = Number(match[1]);
-    if (Number.isFinite(value) && value > 0 && value < MAX_SCORE) return value;
+  for (const key of SCORE_KEYS) {
+    const score = readNumber(flat, key);
+    if (score !== null) return { score, combatPower: readNumber(flat, "combatPower") };
   }
   return null;
 }
 
 /**
- * 로펙 점수가 스펙보다 뒤처졌나.
+ * 저장해 둔 로펙 점수가 지금 스펙과 다른 순간의 값인가. **두 신호를 순서대로 본다.**
+ *
+ * **1순위 — 로펙이 본 전투력** (정확하다)
+ *
+ * 로펙은 armory 응답을 캐시하고 사람이 `갱신`을 눌러야 버린다. 그래서 장비를 바꾼 뒤
+ * 아무도 로펙에 안 들르면 점수가 옛 스펙으로 남는다. 우리가 같은 순간에 받은 전투력과
+ * 견주면 바로 걸린다. **고치는 사람은 로펙에서 갱신을 누르면 된다.**
+ *
+ * **2순위 — 두 시각의 차** (전투력을 모를 때)
  *
  * 점수와 스펙은 같은 순간에 함께 저장되므로(`characters.ts`의 `lopecPatch`) 평소에는
- * 두 시각이 같다. 벌어지는 것은 **로펙만 실패했을 때**뿐이고, 그때 화면에는 방금 받은
- * 전투력 옆에 옛날 로펙 점수가 선다.
+ * 시각이 같다. 벌어지는 것은 우리 쪽 조회가 실패했을 때뿐이다. 이 칸이 생기기 전에
+ * 저장된 행이나 페이로드에서 전투력을 못 읽은 경우가 여기로 온다.
  *
- * **모르면 지나간다.** 점수가 없으면 뒤처질 것도 없고, 이 칸이 생기기 전에 저장된 행은
- * 시각을 모른다. 모르는 값으로 표식을 세우지 않는다(CLAUDE.md 3.4).
+ * 1순위를 앞에 두는 이유는 **2순위가 혼자서는 헛돌기 때문**이다. 로펙이 며칠 막혀 있어도
+ * 그동안 장비를 안 바꿨으면 저장된 점수는 여전히 맞는 값이라 알릴 것이 없다.
+ *
+ * **모르면 지나간다.** 점수가 없으면 뒤처질 것도 없다(CLAUDE.md 3.4).
  *
  * 얼마나 벌어져야 뒤처진 것으로 볼지는 **부르는 쪽이 정한다.** 기준이 되는 값(스펙을
  * 다시 받는 주기)을 `characters.ts`가 갖고 있고, 그 파일은 prisma를 물고 있어 여기서
  * 가져오면 이 파일이 DB 없이는 못 도는 파일이 된다.
  */
-export function isScoreBehind(
+export type ScoreLag =
+  /** 로펙이 옛 스펙으로 잰 점수다. 로펙에서 갱신을 누르면 풀린다 */
+  | "behind"
+  /** 우리가 점수를 다시 받아오지 못했다 */
+  | "missed";
+
+export function scoreLag(
   score: number | null,
+  ourPower: number | null,
+  lopecPower: number | null,
   syncedAt: Date | null,
   lopecSyncedAt: Date | null,
   maxGapMs: number,
-): boolean {
-  if (score === null || !syncedAt || !lopecSyncedAt) return false;
-  return syncedAt.getTime() - lopecSyncedAt.getTime() > maxGapMs;
+): ScoreLag | null {
+  if (score === null) return null;
+
+  if (ourPower !== null && lopecPower !== null) {
+    return ourPower === lopecPower ? null : "behind";
+  }
+
+  if (!syncedAt || !lopecSyncedAt) return null;
+  return syncedAt.getTime() - lopecSyncedAt.getTime() > maxGapMs ? "missed" : null;
 }
 
 /**
@@ -108,7 +162,7 @@ export function isScoreBehind(
  *
  * 브라우저인 척하지 않는다. 우리가 무엇인지 밝히고, 로펙이 막기로 하면 막히는 것이 맞다.
  */
-export async function fetchLopecScore(name: string): Promise<number | null> {
+export async function fetchLopec(name: string): Promise<LopecSnapshot | null> {
   const trimmed = name.trim();
   if (!trimmed) return null;
 
@@ -129,7 +183,7 @@ export async function fetchLopecScore(name: string): Promise<number | null> {
     // 어느 쪽이든 이번에는 점수를 모르고, 모를 때 하는 일이 같다.
     if (!res.ok) return null;
 
-    return parseLopecScore(await res.text());
+    return parseLopec(await res.text());
   } catch {
     // 타임아웃·네트워크 오류. 로펙이 죽어도 로아 동기화는 그대로 끝나야 한다.
     return null;

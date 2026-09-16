@@ -6,7 +6,7 @@ import type { ArkGridData, ArkPassiveData, EngravingData, SkillSynergy } from ".
 import { type CharacterSpec, enlightenmentNames, stripTags, toCharacterSpec } from "./armory";
 import { summarizeArkGrid } from "./arkGridCores";
 import { pickClassEngraving } from "./classEngravings";
-import { fetchLopecScore, isScoreBehind } from "./lopec";
+import { type LopecSnapshot, type ScoreLag, fetchLopec, scoreLag } from "./lopec";
 import { LostArkError, fetchArmory, fetchSiblings } from "./lostark";
 import { findOwnerByCharacterName } from "./members";
 import { prisma } from "./prisma";
@@ -43,8 +43,13 @@ export interface CharacterView {
   combatPower: number | null;
   /** 로펙 점수. 로펙이 막혔거나 아직 한 번도 못 받았으면 null이다 */
   lopecScore: number | null;
-  /** 그 점수가 스펙보다 뒤처졌나. 로펙만 계속 실패했다는 뜻이다(isLopecStale) */
-  lopecStale: boolean;
+  /**
+   * 그 점수가 지금 스펙과 다른 순간의 값인가. 성하면 null이다.
+   *
+   * `behind`면 로펙이 옛 스펙으로 잰 것이라 **로펙에서 갱신을 누르면 풀린다.**
+   * `missed`면 우리가 못 받아온 것이다(lopec.ts의 scoreLag).
+   */
+  lopecLag: ScoreLag | null;
   serverName: string | null;
   imageUrl: string | null;
   classEngraving: string | null;
@@ -81,6 +86,7 @@ type CharacterRow = {
   itemLevel: unknown;
   combatPower: unknown;
   lopecScore: unknown;
+  lopecCombatPower: unknown;
   lopecSyncedAt: Date | null;
   serverName: string | null;
   imageUrl: string | null;
@@ -134,7 +140,7 @@ export function toCharacterView(row: CharacterRow, now = Date.now()): CharacterV
     itemLevel: toNumber(row.itemLevel),
     combatPower: toNumber(row.combatPower),
     lopecScore: toNumber(row.lopecScore),
-    lopecStale: isLopecStale(toNumber(row.lopecScore), row.syncedAt, row.lopecSyncedAt),
+    lopecLag: lopecLag(row),
     serverName: row.serverName,
     imageUrl: row.imageUrl,
     classEngraving: row.classEngraving,
@@ -164,6 +170,7 @@ const characterSelect = {
   itemLevel: true,
   combatPower: true,
   lopecScore: true,
+  lopecCombatPower: true,
   lopecSyncedAt: true,
   serverName: true,
   imageUrl: true,
@@ -269,24 +276,39 @@ function synergyPatch(spec: CharacterSpec, role: Role) {
  * 시너지 칸과 같은 태도이고(`synergyPatch`), 거슬러 올라가면 조회 실패가 기존 스펙을
  * 지우지 않는다는 규칙이다(CLAUDE.md 3.2).
  */
-function lopecPatch(score: number | null) {
-  return score === null ? {} : { lopecScore: score, lopecSyncedAt: new Date() };
+function lopecPatch(snapshot: LopecSnapshot | null) {
+  if (!snapshot) return {};
+  return {
+    lopecScore: snapshot.score,
+    // 못 읽었으면 null로 덮는다. 옛 전투력을 남겨두면 이번 점수를 엉뚱한 값과 견준다.
+    lopecCombatPower: snapshot.combatPower,
+    lopecSyncedAt: new Date(),
+  };
 }
 
 /**
- * 로펙 점수가 스펙보다 뒤처졌나. 규칙은 `lopec.ts`에 있고 여기서는 기준만 준다.
+ * 저장된 로펙 점수가 지금 스펙과 다른 순간의 값인가. 규칙은 `lopec.ts`의 `scoreLag`이고
+ * 여기서는 2순위가 쓸 기준만 준다.
  *
  * **한 번 늦은 것으로는 세우지 않는다.** 자리를 옮기느라 5분 캐시로 다시 조회하는 일이
  * 흔해서(`ASSIGN_SYNC_TTL_MS`) 그때 로펙이 한 번 타임아웃 나면 몇 분짜리 간격이 생긴다.
- * 스펙을 다시 받는 주기를 넘겼을 때만 센다 — 갱신이 한 바퀴 통째로 도는 동안 로펙이
- * 계속 실패했다는 뜻이다.
+ * 스펙을 다시 받는 주기를 넘겼을 때만 센다.
  */
-export function isLopecStale(
-  score: number | null,
-  syncedAt: Date | null,
-  lopecSyncedAt: Date | null,
-): boolean {
-  return isScoreBehind(score, syncedAt, lopecSyncedAt, SYNC_TTL_MS);
+export function lopecLag(row: {
+  lopecScore: unknown;
+  combatPower: unknown;
+  lopecCombatPower: unknown;
+  syncedAt: Date | null;
+  lopecSyncedAt: Date | null;
+}): ScoreLag | null {
+  return scoreLag(
+    toNumber(row.lopecScore),
+    toNumber(row.combatPower),
+    toNumber(row.lopecCombatPower),
+    row.syncedAt,
+    row.lopecSyncedAt,
+    SYNC_TTL_MS,
+  );
 }
 
 function resolveClassEngraving(spec: CharacterSpec): string | null {
@@ -324,7 +346,7 @@ export async function registerCharacter(
    * 로아가 돌려주는 정식 표기(canonicalName)를 기다리지 않고 사용자가 친 이름을
    * 그대로 쓴다. 로펙도 대소문자를 가리지 않는 것을 실측으로 확인했다.
    */
-  const lopec = fetchLopecScore(name);
+  const lopec = fetchLopec(name);
 
   let armory;
   try {
@@ -432,7 +454,7 @@ export async function syncCharacter(
   if (fresh) return toCharacterView(existing);
 
   // 로아와 나란히 보낸다. 로펙이 늦거나 막혀도 아래 조회는 그대로 끝난다.
-  const lopec = fetchLopecScore(existing.name);
+  const lopec = fetchLopec(existing.name);
 
   try {
     const spec = toCharacterSpec(await fetchArmory(existing.name));

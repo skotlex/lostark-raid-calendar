@@ -170,6 +170,7 @@ const characterSelect = {
   itemLevel: true,
   combatPower: true,
   lopecScore: true,
+  lopecCombatPower: true,
   lopecSyncedAt: true,
   serverName: true,
   imageUrl: true,
