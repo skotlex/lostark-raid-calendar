@@ -390,7 +390,7 @@ export interface SkillSynergy {
  * 확인하지 못한 종류는 추정 문구로 두었다. 안 잡히면 클래스 표로 떨어지므로
  * 지금보다 나빠지지 않는다. 새 직업으로 확인되면 여기에 문구를 고쳐 넣는다.
  */
-const SYNERGY_RULES: { kind: string; re: RegExp; sum?: boolean }[] = [
+const SYNERGY_RULES: { kind: string; re: RegExp; also?: string }[] = [
   // 파티에 거는 버프 — "자신 및 파티원의 …"
   { kind: "치적", re: /파티원[^,]{0,20}?치명타 저항률이.{0,40}?([\d.]+)%\s*감소/ },
   { kind: "치피증", re: /파티원[^,]{0,20}?치명타 공격에 받는 피해가.{0,40}?([\d.]+)%\s*증가/ },
@@ -412,14 +412,15 @@ const SYNERGY_RULES: { kind: string; re: RegExp; sum?: boolean }[] = [
    *   "대상이 자신 및 파티원에게 받는 피해를 4.0% 증가시킨다.
    *    헤드 어택 및 백 어택의 경우, 받는 피해 효과가 추가로 5.0% 증가한다."
    *
-   * 기본 몫과 백/헤드 추가 몫이 두 문장으로 갈려 있다. 둘을 더한 9%가 클래스 표의
-   * `백헤드 9%`다. 앞 문장만 보면 받피증 4%로 읽혀 클래스 표와 종류가 어긋나므로
-   * 받피증 규칙보다 앞에 두고 두 수치를 합친다(`sum`).
+   * 기본 몫과 백/헤드 추가 몫이 두 문장으로 갈려 있다. **둘을 더하지 않고 따로 센다.**
+   * 앞의 4%는 파티 전원이 어디를 때리든 받는 받피증이고, 뒤의 5%는 백/헤드를 치는
+   * 사람만 받는다. 합쳐 적으면 타대 딜러에게 오지 않는 몫까지 파티 전체 값처럼 읽힌다.
+   * 받피증 규칙이 앞 문장만 물고 끝내지 않게 그보다 앞에 둔다(`also`).
    */
   {
-    kind: "백헤드",
+    kind: "받피증",
+    also: "백헤드",
     re: /파티원[^,]{0,15}?받는 피해[가를].{0,40}?([\d.]+)%\s*증가.{0,20}?(?:헤드|백) ?어택.{0,60}?추가로\s*([\d.]+)%\s*증가/,
-    sum: true,
   },
 
   // 적에게 거는 디버프 — "파티원"이 나오지 않는다
@@ -482,14 +483,11 @@ function collectSynergies(entries: { text: string; source: string }[]): SkillSyn
       const match = entry.text.match(rule.re);
       if (!match) continue;
       // 같은 종류가 여러 곳에 걸리면 하나만 센다. 시너지는 중첩되지 않는다.
-      if (!found.has(rule.kind)) {
-        found.set(rule.kind, {
-          kind: rule.kind,
-          value: formatPercent(
-            rule.sum ? String(Number(match[1]) + Number(match[2])) : match[1]!,
-          ),
-          source: entry.source,
-        });
+      const kinds: [string, string][] = [[rule.kind, match[1]!]];
+      if (rule.also) kinds.push([rule.also, match[2]!]);
+      for (const [kind, raw] of kinds) {
+        if (found.has(kind)) continue;
+        found.set(kind, { kind, value: formatPercent(raw), source: entry.source });
       }
       // 툴팁 하나는 한 종류만 준다. 좁은 규칙이 먼저 걸렸으면 거기서 끝낸다.
       break;

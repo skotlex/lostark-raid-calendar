@@ -107,8 +107,16 @@ export const CLASS_TABLE: Record<string, ClassInfo> = {
 
   // 백어택 / 헤드어택 피해 증가
   블레이드: { role: "DPS", synergies: [백헤드] },
-  // 워로드만 두 종류를 함께 준다.
-  워로드: { role: "DPS", synergies: [백헤드, 방깍] },
+  // 워로드만 여러 종류를 함께 준다. 파이어 불릿 / 약점 노출이 파티 전체 받피증 4%에
+  // 백/헤드 추가 5%를 얹는데, 받는 사람이 달라 합치지 않고 따로 적는다(armory.ts).
+  워로드: {
+    role: "DPS",
+    synergies: [
+      { kind: "받피증", label: "받피증 4%", value: "4%" },
+      { kind: "백헤드", label: "백/헤드 5%", value: "5%" },
+      방깍,
+    ],
+  },
 
   // 치명타 적중률
   배틀마스터: { role: "DPS", synergies: [치적] },

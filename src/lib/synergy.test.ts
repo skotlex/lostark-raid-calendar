@@ -110,9 +110,9 @@ describe("partySynergies", () => {
     expect(crit?.count).toBe(2);
   });
 
-  it("워로드는 두 시너지를 함께 준다", () => {
+  it("워로드는 파티 전체 받피증과 백헤드를 따로 준다", () => {
     const result = partySynergies([{ className: "워로드", role: "DPS" }]);
-    expect(result.map((s) => s.kind)).toEqual(["방깍", "백헤드"]);
+    expect(result.map((s) => `${s.kind} ${s.value}`)).toEqual(["받피증 4%", "방깍 12%", "백헤드 5%"]);
   });
 });
 
