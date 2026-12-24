@@ -15,7 +15,7 @@ import {
   type BulkProgress,
   type SyncScope,
   syncAllBatch,
-  syncCharacter,
+  refreshCharacter,
 } from "@/lib/characters";
 import { logEvent } from "@/lib/history";
 import { findInstance } from "@/lib/instance";
@@ -242,8 +242,12 @@ export async function syncAction(_prev: RowState, formData: FormData): Promise<R
   try {
     const { instanceId } = await authorize(slug);
     // 버튼을 눌렀다는 건 지금 최신값을 원한다는 뜻이므로 캐시를 무시한다.
-    const character = await syncCharacter(instanceId, id, { force: true });
+    const outcome = await refreshCharacter(instanceId, id, { force: true });
     refresh(slug);
+    if (outcome.removed) {
+      return { status: "ok", message: `${outcome.name}: 찾을 수 없어 목록에서 뺐습니다` };
+    }
+    const { character } = outcome;
     return character.syncError
       ? { status: "error", message: character.syncError }
       : { status: "ok", message: `${character.name} 갱신됨` };

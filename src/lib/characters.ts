@@ -8,6 +8,7 @@ import { summarizeArkGrid } from "./arkGridCores";
 import { pickClassEngraving } from "./classEngravings";
 import { type LopecSnapshot, type ScoreLag, fetchLopec, scoreLag } from "./lopec";
 import { LostArkError, fetchArmory, fetchSiblings } from "./lostark";
+import { SYSTEM_ACTOR, logEvent } from "./history";
 import { findOwnerByCharacterName } from "./members";
 import { prisma } from "./prisma";
 import { type Role, resolveRole } from "./synergy";
@@ -443,6 +444,57 @@ export async function syncCharacter(
   characterId: string,
   options: { force?: boolean; maxAgeMs?: number } = {},
 ): Promise<CharacterView> {
+  return (await syncCharacterRow(instanceId, characterId, options)).character;
+}
+
+/**
+ * 갱신하다가 **로아가 그런 캐릭터는 없다고 답하면 목록에서 뺀다.**
+ *
+ * 삭제했거나 닉네임을 바꾼 캐릭터다. 남겨 두면 갱신할 때마다 같은 실패가 쌓이고, 칸의
+ * 자동완성과 숙제 화면에 이제는 없는 캐릭터가 계속 선다. 사람이 하나씩 찾아 지우던 일을
+ * 대신 한다.
+ *
+ * **"없다"는 판정은 좁게 잡는다.** 404이거나 본문이 통째로 `null`일 때뿐이다. 응답은
+ * 왔는데 프로필만 빠진 것은 부분 응답일 수 있어(ArmorySkills가 그랬다, CLAUDE.md 2-1-3)
+ * 오류로만 남긴다. 지우는 것은 되돌릴 수 없고 편성 기록까지 함께 사라지므로, 일시적인
+ * 누락으로 멀쩡한 캐릭터를 날리는 쪽이 남겨 두는 쪽보다 훨씬 나쁘다. 점검 중에는 503이
+ * 오므로 여기에 걸리지 않는다.
+ *
+ * **편성 칸의 배치 경로는 이걸 쓰지 않는다**(board.ts는 `syncCharacter`). 넣는 순간
+ * 지우면 배치가 통째로 실패한다. 그쪽은 지금처럼 오류만 남기고, 다음 갱신이 치운다.
+ *
+ * 지운 일은 이력에 `시스템`으로 남긴다. 아무도 누르지 않았는데 캐릭터가 사라졌으므로,
+ * 남기지 않으면 언제 왜 빠졌는지 확인할 길이 없다(주간 초기화와 같은 이유).
+ */
+export type RefreshOutcome =
+  | { removed: false; character: CharacterView }
+  | { removed: true; name: string };
+
+export async function refreshCharacter(
+  instanceId: string,
+  characterId: string,
+  options: { force?: boolean; maxAgeMs?: number } = {},
+): Promise<RefreshOutcome> {
+  const { character, missing } = await syncCharacterRow(instanceId, characterId, options);
+  if (!missing) return { removed: false, character };
+
+  const name = await deleteCharacter(instanceId, characterId);
+  if (name) {
+    await logEvent({
+      instanceId,
+      action: "character_delete",
+      actorLabel: SYSTEM_ACTOR,
+      detail: { character: name, reason: "not_found" },
+    });
+  }
+  return { removed: true, name: name ?? character.name };
+}
+
+async function syncCharacterRow(
+  instanceId: string,
+  characterId: string,
+  options: { force?: boolean; maxAgeMs?: number },
+): Promise<{ character: CharacterView; missing: boolean }> {
   const existing = await prisma.character.findFirst({
     where: { id: characterId, instanceId },
     select: characterSelect,
@@ -451,13 +503,20 @@ export async function syncCharacter(
 
   const maxAge = options.force ? 0 : (options.maxAgeMs ?? SYNC_TTL_MS);
   const fresh = existing.syncedAt && Date.now() - existing.syncedAt.getTime() < maxAge;
-  if (fresh) return toCharacterView(existing);
+  if (fresh) return { character: toCharacterView(existing), missing: false };
 
   // 로아와 나란히 보낸다. 로펙이 늦거나 막혀도 아래 조회는 그대로 끝난다.
   const lopec = fetchLopec(existing.name);
 
+  // 404와 본문 null만 "없다"다. 프로필만 빠진 응답은 여기에 들지 않는다(refreshCharacter).
+  let missing = false;
   try {
-    const spec = toCharacterSpec(await fetchArmory(existing.name));
+    const armory = await fetchArmory(existing.name).catch((error: unknown) => {
+      if (error instanceof LostArkError && error.isNotFound) missing = true;
+      throw error;
+    });
+    if (armory === null) missing = true;
+    const spec = toCharacterSpec(armory);
     if (!spec) throw new LostArkError("캐릭터를 찾을 수 없습니다", 404, existing.name);
 
     const role = specRole(spec);
@@ -483,7 +542,7 @@ export async function syncCharacter(
       } satisfies Prisma.CharacterUncheckedUpdateInput,
       select: characterSelect,
     });
-    return toCharacterView(row);
+    return { character: toCharacterView(row), missing: false };
   } catch (error) {
     const message =
       error instanceof LostArkError
@@ -497,7 +556,7 @@ export async function syncCharacter(
       data: { syncError: message, syncedAt: new Date() },
       select: characterSelect,
     });
-    return toCharacterView(row);
+    return { character: toCharacterView(row), missing };
   }
 }
 
@@ -676,6 +735,8 @@ export async function registerCharacters(
 const SYNC_ALL_BATCH = 5;
 
 export interface BulkProgress extends BulkResult {
+  /** 로아에서 찾을 수 없어 목록에서 뺀 캐릭터(refreshCharacter). */
+  removed: string[];
   /** 이 회차까지 하고도 남은 수. 0이면 끝이다. */
   remaining: number;
 }
@@ -760,13 +821,16 @@ export async function syncAllBatch(
   });
 
   const result: BulkResult = { added: [], failed: [] };
+  const removed: string[] = [];
   for (const row of rows) {
-    const character = await syncCharacter(instanceId, row.id, { force: true });
-    if (character.syncError) result.failed.push({ name: row.name, reason: character.syncError });
-    else result.added.push(character.name);
+    const outcome = await refreshCharacter(instanceId, row.id, { force: true });
+    if (outcome.removed) removed.push(outcome.name);
+    else if (outcome.character.syncError) {
+      result.failed.push({ name: row.name, reason: outcome.character.syncError });
+    } else result.added.push(outcome.character.name);
   }
 
-  return { ...result, remaining: await prisma.character.count({ where: pending }) };
+  return { ...result, removed, remaining: await prisma.character.count({ where: pending }) };
 }
 
 /**
@@ -807,7 +871,8 @@ export async function syncStaleCharacters(instanceId: string, limit = 60): Promi
     let synced = 0;
     for (const row of rows) {
       // force를 주지 않는다. 그새 누가 갱신했으면 조회 없이 넘어간다.
-      await syncCharacter(instanceId, row.id);
+      // 찾을 수 없는 캐릭터는 여기서 빠진다. 센 수에 넣어야 화면이 다시 그려진다.
+      await refreshCharacter(instanceId, row.id);
       synced += 1;
     }
     return synced;

@@ -33,16 +33,18 @@ export function useBatchSync(batch: (startedAt: string) => Promise<BulkProgress>
     const startedAt = new Date().toISOString();
     let ok = 0;
     let bad = 0;
+    let gone = 0;
 
     try {
       for (;;) {
         const progress = await batch(startedAt);
         ok += progress.added.length;
         bad += progress.failed.length;
-        setDone(ok + bad);
+        gone += progress.removed.length;
+        setDone(ok + bad + gone);
         if (progress.remaining === 0) break;
         // 한 회차에서 아무것도 못 했는데 남아 있으면 더 부르지 않는다. 무한히 돌 수 있다.
-        if (progress.added.length + progress.failed.length === 0) {
+        if (progress.added.length + progress.failed.length + progress.removed.length === 0) {
           // 끝까지 못 갔으므로 서버가 화면을 다시 그리지 않았다. 여기까지 한 것은 보여준다.
           router.refresh();
           break;
@@ -51,6 +53,7 @@ export function useBatchSync(batch: (startedAt: string) => Promise<BulkProgress>
 
       const parts = [`${ok}개 갱신됨`];
       if (bad > 0) parts.push(`${bad}개 실패`);
+      if (gone > 0) parts.push(`${gone}개는 찾을 수 없어 뺐습니다`);
       setMessage(parts.join(" / "));
     } catch {
       setFailed(true);

@@ -130,7 +130,10 @@ function describe(action: string, detail: Detail): string {
       return carried > 0 ? `${head} · 고정 ${carried}자리 승계` : head;
     }
     case "character_delete":
-      return `캐릭터 ${character} 삭제`;
+      // 갱신하다 로아에서 사라진 것을 확인하고 앱이 뺀 줄이다(characters.ts의 refreshCharacter).
+      return detail.reason === "not_found"
+        ? `캐릭터 ${character} 삭제 (로아에서 찾을 수 없음)`
+        : `캐릭터 ${character} 삭제`;
     case "character_delete_many": {
       const who = str(detail, "member") || "소속 미지정";
       const names = str(detail, "characters");
