@@ -45,7 +45,7 @@ if (process.argv.includes("--with-samples")) {
     const samples = [
       { dayOfWeek: 4, startTime: "20:00", raidName: "벨가르딘", difficulty: "하드", partySize: 8 },
       { dayOfWeek: 4, startTime: "22:00", raidName: "세르카", difficulty: "하드", partySize: 4 },
-      { dayOfWeek: 6, startTime: "21:00", raidName: "종막:최후의 날", difficulty: "노말", partySize: 8, keepRoster: true },
+      { dayOfWeek: 6, startTime: "21:00", raidName: "지평의 성당", difficulty: "마스터", partySize: 4, keepRoster: true },
     ];
 
     await prisma.raidSlot.createMany({

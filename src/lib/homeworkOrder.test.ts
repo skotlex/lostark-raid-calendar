@@ -24,14 +24,14 @@ function sorted(rows: Named[]): string[] {
 
 describe("숙제 순서", () => {
   it("정한 것이 없으면 보상이 큰 순이다", () => {
-    // 앞의 셋만 골드를 받으므로, 손대지 않아도 그 주의 최대가 되는 쪽이 기본이어야 한다.
+    // 앞의 둘만 골드를 받으므로, 손대지 않아도 그 주의 최대가 되는 쪽이 기본이어야 한다.
     expect(
       sorted([row("세르카", 54000), row("벨가르딘", 75000), row("지평", 50000)]),
     ).toEqual(["벨가르딘", "세르카", "지평"]);
   });
 
   it("늦은 요일에 잡힌 큰 레이드가 밀리지 않는다", () => {
-    // 요일 순으로 세우면 화요일의 75,000이 넷째가 되어 이유 없이 잘려 나간다.
+    // 요일 순으로 세우면 화요일의 75,000이 맨 뒤가 되어 이유 없이 잘려 나간다.
     expect(
       sorted([
         row("수-작은거", 30000, { dayOfWeek: 3 }),
@@ -78,19 +78,19 @@ describe("숙제 순서", () => {
   });
 });
 
-describe("주 3개 골드 한도", () => {
-  it("앞의 셋만 골드를 받는다", () => {
-    expect(RAID_GOLD_LIMIT).toBe(3);
+describe("주 2개 골드 한도", () => {
+  it("앞의 둘만 골드를 받는다", () => {
+    expect(RAID_GOLD_LIMIT).toBe(2);
     expect(goldAt(75000, 0)).toBe(75000);
-    expect(goldAt(50000, 2)).toBe(50000);
-    expect(goldAt(48000, 3)).toBe(0);
+    expect(goldAt(50000, 1)).toBe(50000);
+    expect(goldAt(48000, 2)).toBe(0);
     expect(goldAt(48000, 9)).toBe(0);
   });
 
   it("보상을 모르는 레이드도 한도를 넘기면 0이다", () => {
     // 앞자리면 값을 모르니 `-`(null)지만, 넘겼으면 몰라도 0인 것은 확실하다.
     expect(goldAt(null, 0)).toBeNull();
-    expect(goldAt(null, 3)).toBe(0);
+    expect(goldAt(null, 2)).toBe(0);
   });
 
   it("골드를 못 받는 캐릭터는 한도와 상관없이 0이다", () => {
@@ -100,9 +100,9 @@ describe("주 3개 골드 한도", () => {
   });
 
   it("0의 이유가 한도일 때만 한도라고 말한다", () => {
-    expect(isGoldCapped(48000, 3)).toBe(true);
-    expect(isGoldCapped(48000, 2)).toBe(false);
-    // 첫 줄부터 0인 캐릭터에게 "3개까지"라고 말해봐야 답이 아니다.
-    expect(isGoldCapped(0, 3)).toBe(false);
+    expect(isGoldCapped(48000, 2)).toBe(true);
+    expect(isGoldCapped(48000, 1)).toBe(false);
+    // 첫 줄부터 0인 캐릭터에게 "2개까지"라고 말해봐야 답이 아니다.
+    expect(isGoldCapped(0, 2)).toBe(false);
   });
 });

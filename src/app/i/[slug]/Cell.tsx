@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import type { EntryCut } from "@/lib/entryCut";
 import type { CellView } from "@/lib/board";
 import { classEmblem } from "@/lib/classEmblems";
 import { positionKind, positionLabel } from "@/lib/positions";
@@ -92,7 +93,7 @@ export function Cell({
   week,
   cell,
   taken,
-  minLevel,
+  entryCut,
   editable,
   rosterId,
   presenceKey,
@@ -104,8 +105,8 @@ export function Cell({
   cell: CellView;
   /** 이 레이드에 이미 들어간 캐릭터. 자동완성에서 뺀다 */
   taken: string[];
-  /** 이 레이드의 입장 템레벨. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
-  minLevel: number | null;
+  /** 이 레이드의 입장 조건. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
+  entryCut: EntryCut;
   editable: boolean;
   /** 미정 슬롯의 원정대 줄 끝 칸. 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다 */
   rosterId?: string | null;
@@ -240,7 +241,7 @@ export function Cell({
               resetOn={assignState.status === "ok" ? assignState : null}
               error={error?.message}
               taken={taken}
-              minLevel={minLevel}
+              entryCut={entryCut}
               rosterId={rosterId}
             />
           </form>

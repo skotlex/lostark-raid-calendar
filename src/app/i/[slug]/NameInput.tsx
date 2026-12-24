@@ -14,6 +14,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { type EntryCut, canEnter } from "@/lib/entryCut";
+
 /**
  * 이미 등록된 캐릭터.
  *
@@ -29,6 +31,8 @@ export interface KnownCharacter {
   /** 후보 줄에 이름과 함께 적는다. 동명이 아니어도 누구인지 알아보는 데 쓴다 */
   className: string | null;
   itemLevel: number | null;
+  /** 최소 전투력에 못 미치는 캐릭터를 후보에서 빼는 데 쓴다 */
+  combatPower: number | null;
 }
 
 /** 후보 목록이 화면 가장자리에 남겨야 할 여백. */
@@ -59,14 +63,14 @@ export function KnownNamesProvider({
  * `taken`은 이미 같은 레이드에 들어가 있는 캐릭터다. 한 캐릭터는 같은 레이드를 한 주에
  * 한 번만 가므로(3.4-1) 애초에 후보로 두지 않는다.
  *
- * `minLevel`은 게임이 정한 입장 템레벨이다(raidRewards.ts). 미달 캐릭터도 같은 이유로
+ * `entryCut`은 게임이 정한 입장 템레벨과 최소 전투력이다(raidRewards.ts). 미달 캐릭터도 같은 이유로
  * 후보에서 뺀다 — 권해봐야 넣는 순간 경고가 붙을 이름이다.
  *
  * **거르는 것은 후보뿐이고 입력을 막지는 않는다**(CLAUDE.md 3.4). 이름을 직접 치면
  * 그대로 들어가고 칸에 경고가 선다. 그날까지 올려 오기로 하고 미리 자리를 잡아 두는
  * 일이 흔하다.
  *
- * 템레벨을 모르는 캐릭터(`null`)와 컷을 모르는 레이드(`minLevel`이 `null`)는 그냥
+ * 스펙을 모르는 캐릭터와 컷을 모르는 레이드(둘 다 `null`)는 그냥(entryCut.ts)
  * 지나간다. 모르는 값으로 후보를 지우면 멀쩡한 이름이 목록에서 사라져, 등록되지 않은
  * 이름을 친 것과 화면이 똑같아진다.
  *
@@ -78,14 +82,14 @@ function suggest(
   characters: readonly KnownCharacter[],
   query: string,
   taken: ReadonlySet<string>,
-  minLevel: number | null,
+  entryCut: EntryCut | undefined,
   rosterId: string | null,
 ): KnownCharacter[] {
   const q = query.trim().toLowerCase();
   const pool = characters.filter(
     (c) =>
       !taken.has(c.name) &&
-      (minLevel === null || c.itemLevel === null || c.itemLevel >= minLevel),
+      (!entryCut || canEnter(entryCut, c)),
   );
 
   if (!q) {
@@ -134,7 +138,7 @@ export function NameInput({
   resetOn,
   error,
   taken,
-  minLevel,
+  entryCut,
   rosterId,
   placeholder,
   className,
@@ -150,8 +154,8 @@ export function NameInput({
   error?: string | null;
   /** 이미 같은 레이드에 들어간 캐릭터. 후보에서 뺀다 */
   taken?: readonly string[];
-  /** 이 레이드의 입장 템레벨. 미달 캐릭터를 후보에서 뺀다. 직접 입력은 막지 않는다 */
-  minLevel?: number | null;
+  /** 이 레이드의 입장 조건. 미달 캐릭터를 후보에서 뺀다. 직접 입력은 막지 않는다 */
+  entryCut?: EntryCut;
   /** 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다. 없으면 내 캐릭터다 */
   rosterId?: string | null;
   placeholder?: string;
@@ -236,8 +240,8 @@ export function NameInput({
 
   const takenSet = useMemo(() => new Set(taken ?? []), [taken]);
   const items = useMemo(
-    () => suggest(characters, value, takenSet, minLevel ?? null, rosterId ?? null),
-    [characters, value, takenSet, minLevel, rosterId],
+    () => suggest(characters, value, takenSet, entryCut, rosterId ?? null),
+    [characters, value, takenSet, entryCut, rosterId],
   );
   const showing = open && !pending && items.length > 0;
 

@@ -76,7 +76,7 @@ function move<T>(list: readonly T[], from: number, to: number): T[] {
 /**
  * 캐릭터 하나의 숙제 줄과 골드 합계.
  *
- * **순서를 끌어 옮길 수 있어야 해서 클라이언트다.** 앞의 셋만 골드를 받으므로
+ * **순서를 끌어 옮길 수 있어야 해서 클라이언트다.** 앞의 둘만 골드를 받으므로
  * (goldEarners.ts) 순서가 곧 "어느 레이드에서 골드를 받을 것인가"이고, 그건 게임에서
  * 사람이 고르는 값이라 앱이 대신 정할 수 없다.
  *
@@ -98,7 +98,7 @@ export function EntryList({
   characterId: string;
   entries: readonly HomeworkEntry[];
   /**
-   * 못 채운 골드 자리에 세울 후보(homework.ts). 셋을 채웠으면 비어 있다.
+   * 못 채운 골드 자리에 세울 후보(homework.ts). 둘을 채웠으면 비어 있다.
    *
    * **끌 수 없고 저장에도 끼지 않는다.** 아직 편성에 없는 자리라 옮길 것이 없고,
    * 순서를 굳히는 `commit`은 실제 배정(`rows`)만 보낸다.
@@ -325,8 +325,8 @@ export function EntryList({
    * 보상이 같으면 잡아 둔 쪽이 앞이다 — 이미 간 레이드가 아직 없는 자리에 밀릴 이유가
    * 없다.
    *
-   * **골드가 바뀔 일은 없다.** 빈 줄은 셋을 못 채웠을 때만 서므로 섞어도 셋을 넘지
-   * 않고, 그래서 어느 줄도 한도 밖으로 밀려나지 않는다. 자리 번호만 다시 매겨진다.
+   * **골드가 바뀔 일은 없다.** 빈 줄은 골드 자리 둘을 못 채웠을 때만 서므로 섞어도 둘을
+   * 넘지 않고, 그래서 골드를 받던 줄이 한도 밖으로 밀려나지 않는다. 자리 번호만 다시 매겨진다.
    */
   const seats: ({ entry: HomeworkEntry; index: number } | { raid: MissingRaid })[] = [];
   let unfilled = 0;
@@ -354,7 +354,7 @@ export function EntryList({
            * 못 채운 골드 자리.
            *
            * **잡아 둔 줄만 서 있으면 비어 있다는 사실 자체가 화면에 없다.** 골드는
-           * 캐릭터마다 레이드 셋까지인데(goldEarners.ts), 둘만 잡아 둔 카드는 합계가
+           * 캐릭터마다 레이드 둘까지인데(goldEarners.ts), 하나만 잡아 둔 카드는 합계가
            * 작게 찍힐 뿐 왜 작은지를 말하지 않는다. 자리를 줄로 세워 두면 남은 칸이
            * 번호로 보이고, 거기 들어갈 만한 레이드가 무엇인지도 같이 읽힌다.
            *
@@ -465,7 +465,7 @@ export function EntryList({
                 </button>
               )}
 
-              {/* 이번 주 몇 번째로 가는 레이드인가. 앞의 셋만 골드를 받는다. */}
+              {/* 이번 주 몇 번째로 가는 레이드인가. 앞의 둘만 골드를 받는다. */}
               <span
                 className={`inline-flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded px-1 text-[11px] font-semibold tabular ${badgeTone(
                   entry.done,
@@ -565,7 +565,7 @@ export function EntryList({
             남은 숙제 <span className="tabular">{remaining}</span>개
           </span>
           {/*
-            한도에 걸린 캐릭터에만 붙인다. 셋 이하면 잘려 나가는 것이 없어서 알릴
+            한도에 걸린 캐릭터에만 붙인다. 둘 이하면 잘려 나가는 것이 없어서 알릴
             일도 없고, 모든 카드에 같은 문구가 붙으면 걸린 카드가 눈에 안 띈다.
           */}
           {rows.length > RAID_GOLD_LIMIT && (

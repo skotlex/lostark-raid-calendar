@@ -243,7 +243,7 @@ model Assignment {
   pinned         Boolean  @default(false)
   /// 숙제 화면에서 이 캐릭터가 정해 둔 레이드 순서.
   ///
-  /// **앞의 셋만 골드를 받는다**(goldEarners.ts의 RAID_GOLD_LIMIT). 그래서 순서가
+  /// **앞의 둘만 골드를 받는다**(goldEarners.ts의 RAID_GOLD_LIMIT). 그래서 순서가
   /// 곧 "어느 레이드에서 골드를 받을 것인가"다. 게임에서 사람이 고르는 값이라
   /// 앱이 대신 정할 수 없다.
   ///

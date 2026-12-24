@@ -13,7 +13,8 @@ import {
 import { SYSTEM_ACTOR, logEvent } from "./history";
 import { prisma } from "./prisma";
 import { raidLabel } from "./raids";
-import { raidMinLevel } from "./raidRewards";
+import { type EntryCut, belowLevelCut, belowPowerCut } from "./entryCut";
+import { raidEntryCut } from "./raidRewards";
 import {
   DEFAULT_PARTY_SIZE,
   NEW_SEAT,
@@ -124,15 +125,15 @@ export interface BoardSlotView extends SlotView {
    */
   takenNames: string[];
   /**
-   * 게임이 정한 입장 템레벨. 표에 없으면 `null`이다(raidRewards.ts).
+   * 게임이 정한 입장 템레벨과 최소 전투력. 표에 없으면 두 칸 모두 `null`이다(raidRewards.ts).
    *
    * 칸의 자동완성이 미달 캐릭터를 후보에서 빼는 데 쓴다. `takenNames`와 같은 이유로
    * 서버에서 미리 구해 싣는다 — 보상 표를 브라우저 번들에 딸려 보내지 않으려는 것이고,
-   * 슬롯 하나에 숫자 하나라 실어 보내는 값도 작다.
+   * 슬롯 하나에 숫자 둘이라 실어 보내는 값도 작다.
    *
    * **막는 값이 아니다.** 후보에서만 빠지고 직접 친 이름은 그대로 들어간다(3.4).
    */
-  minLevel: number | null;
+  entryCut: EntryCut;
 }
 
 /** 한 캐릭터가 이번 주 같은 레이드에 앉은 자리. 중복 경고에 위치를 적으려고 모은다. */
@@ -392,6 +393,7 @@ export async function getBoard(
 
     const byPosition = new Map(assignments.map((a) => [a.position, a]));
     const undecided = isUndecided(view.dayOfWeek);
+    const entryCut = raidEntryCut(view.raidName, view.difficulty);
 
     function toCell(position: string): CellView {
       const assignment = byPosition.get(position);
@@ -421,20 +423,24 @@ export async function getBoard(
         warnings.push("딜러 자리에 서폿 클래스");
       }
 
-      // 입장 템레벨 미달. **막지 않는다**(CLAUDE.md 3.4). 게임이 입장에서 다시 막으므로
+      // 입장 조건(템레벨·최소 전투력) 미달. **막지 않는다**(CLAUDE.md 3.4). 게임이 입장에서 다시 막으므로
       // 앱까지 막아 세울 이유가 없고, 그날까지 올려 오기로 하고 미리 자리를 잡아 두는
       // 일이 흔하다.
       //
       // 슬롯의 딜러컷·서폿컷(3.4-2)과 다른 값이다. 그쪽은 공대장이 적어 둔 글이라
       // 무엇을 재는 숫자인지도 앱이 모르지만, 이것은 게임이 정한 입장 조건이라
-      // 표(raidRewards.ts)에 있고 템레벨과 곧바로 견줄 수 있다.
+      // 표(raidRewards.ts)에 있고 스펙과 곧바로 견줄 수 있다.
       //
       // 표에 없는 레이드·난이도와 스펙을 못 받아온 캐릭터는 그냥 지나간다.
-      const minLevel = raidMinLevel(view.raidName, view.difficulty);
-      if (minLevel !== null && character.itemLevel !== null && character.itemLevel < minLevel) {
+      if (belowLevelCut(entryCut, character)) {
         // 템레벨은 이 앱 어디서도 세 자리마다 끊지 않는다(칸의 1752.50). 여기만 끊으면
         // 같은 줄의 두 숫자가 다른 표기가 된다.
-        warnings.push(`레벨컷 ${minLevel} 미달 (${character.itemLevel.toFixed(2)})`);
+        warnings.push(`레벨컷 ${entryCut.minLevel} 미달 (${character.itemLevel?.toFixed(2)})`);
+      }
+      if (belowPowerCut(entryCut, character)) {
+        warnings.push(
+          `전투력컷 ${entryCut.minCombatPower} 미달 (${character.combatPower?.toFixed(2)})`,
+        );
       }
 
       const raid = view.raidName.trim();
@@ -471,7 +477,7 @@ export async function getBoard(
 
     const common = {
       takenNames: [...(raidRoster.get(view.raidName.trim()) ?? [])],
-      minLevel: raidMinLevel(view.raidName, view.difficulty),
+      entryCut,
     };
 
     if (undecided) {

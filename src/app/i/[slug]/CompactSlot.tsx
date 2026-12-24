@@ -10,6 +10,7 @@ import {
 } from "react";
 
 // board.ts는 server-only다. 타입만 가져온다.
+import type { EntryCut } from "@/lib/entryCut";
 import type { BoardSlotView, CellView, PartyView, RosterLaneView } from "@/lib/board";
 import { classEmblem } from "@/lib/classEmblems";
 import { NEW_SEAT, positionLabel } from "@/lib/positions";
@@ -360,7 +361,7 @@ function SeatTable({
                 week={week}
                 cell={seat.cell}
                 taken={slot.takenNames}
-                minLevel={slot.minLevel}
+                entryCut={slot.entryCut}
                 rosterId={seat.rosterId}
                 presenceKey={seat.presenceKey}
                 editable={editable}
@@ -692,7 +693,7 @@ function NameCell({
   week,
   cell,
   taken,
-  minLevel,
+  entryCut,
   rosterId,
   presenceKey,
   editable,
@@ -703,8 +704,8 @@ function NameCell({
   cell: CellView;
   /** 이 레이드에 이미 들어간 캐릭터. 자동완성에서 뺀다 */
   taken: string[];
-  /** 이 레이드의 입장 템레벨. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
-  minLevel: number | null;
+  /** 이 레이드의 입장 조건. 미달 캐릭터를 자동완성에서 뺀다(NameInput) */
+  entryCut: EntryCut;
   /** 미정 슬롯의 추가 열. 아무것도 안 쳤을 때 이 원정대 캐릭터를 권한다 */
   rosterId?: string | null;
   /** 접속자 표식의 키. 없으면 자리 이름이다(Cell.tsx) */
@@ -756,7 +757,7 @@ function NameCell({
             resetOn={assignState.status === "ok" ? assignState : null}
             error={error?.message}
             taken={taken}
-            minLevel={minLevel}
+            entryCut={entryCut}
             rosterId={rosterId}
             placeholder="캐릭터 입력"
             className="board-input"

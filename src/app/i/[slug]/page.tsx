@@ -119,7 +119,7 @@ export default async function BoardPage({
   // 컨텍스트로 한 번만 실어 보낸다. 칸마다 넘기면 같은 목록이 칸 수만큼 직렬화된다.
   const known = await prisma.character.findMany({
     where: { instanceId: instance.id },
-    select: { name: true, memberId: true, rosterId: true, className: true, itemLevel: true },
+    select: { name: true, memberId: true, rosterId: true, className: true, itemLevel: true, combatPower: true },
     orderBy: { itemLevel: "desc" },
   });
   // 아무것도 안 쳤을 때는 내 캐릭터만 보여준다(NameInput). 그래서 소속을 함께 싣는다.
@@ -131,6 +131,7 @@ export default async function BoardPage({
     rosterId: c.rosterId,
     className: c.className,
     itemLevel: c.itemLevel === null ? null : Number(c.itemLevel),
+    combatPower: c.combatPower === null ? null : Number(c.combatPower),
   }));
 
   // 편성에 들어와 있는 캐릭터 중 스펙이 오래된 것. 있으면 화면이 열린 뒤 알아서 갱신된다.

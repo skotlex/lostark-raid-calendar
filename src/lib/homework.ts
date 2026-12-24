@@ -2,10 +2,11 @@ import "server-only";
 
 import { lopecLag } from "./characters";
 import type { ScoreLag } from "./lopec";
+import { type EntrySpec, canEnter } from "./entryCut";
 import { NO_ROSTER, RAID_GOLD_LIMIT, goldEarnerIds } from "./goldEarners";
 import { compareHomeworkRows, goldAt } from "./homeworkOrder";
 import { prisma } from "./prisma";
-import { raidMinLevel, raidReward } from "./raidRewards";
+import { raidEntryCut, raidReward } from "./raidRewards";
 import { raidLabel } from "./raids";
 import { compareWeekDay, dayOffsetInWeek, getWeekStart, isUndecided } from "./week";
 
@@ -52,7 +53,7 @@ export interface HomeworkEntry {
   /**
    * 이 캐릭터가 이 레이드에서 실제로 받는 골드. 표에 없으면 null.
    *
-   * 한도(3개)를 넘긴 자리면 값을 알아도 0이다. `baseGold`와 비교하면 얼마를
+   * 한도(2개)를 넘긴 자리면 값을 알아도 0이다. `baseGold`와 비교하면 얼마를
    * 흘리고 있는지가 나온다.
    */
   clearGold: number | null;
@@ -70,7 +71,7 @@ export interface HomeworkEntry {
 /**
  * 채우지 못한 골드 자리에 넣을 만한 레이드.
  *
- * 골드는 캐릭터마다 **레이드 셋까지**다(goldEarners.ts). 셋을 못 채운 캐릭터는 남은
+ * 골드는 캐릭터마다 **레이드 둘까지**다(goldEarners.ts). 둘을 못 채운 캐릭터는 남은
  * 자리만큼 골드를 그냥 흘리는데, 카드에는 잡아 둔 줄만 서 있어 **비어 있다는 사실
  * 자체가 화면에 없다.** 그래서 빈 자리에 후보를 세운다.
  *
@@ -125,7 +126,7 @@ export interface HomeworkCharacter {
   /** 더보기를 모두 켰을 때 나가는 골드 합계 */
   moreCost: number;
   /**
-   * 못 채운 골드 자리에 넣을 만한 레이드. 셋을 채웠으면 비어 있다.
+   * 못 채운 골드 자리에 넣을 만한 레이드. 둘을 채웠으면 비어 있다.
    *
    * 빈 자리 수보다 많이 담지 않는다. 후보를 다 늘어놓으면 "아직 갈 수 있는 레이드
    * 목록"이 되어, 이 카드가 말하려던 "여기 한 자리가 비었다"가 묻힌다.
@@ -223,13 +224,14 @@ interface CandidateSlot {
 /**
  * 못 채운 골드 자리에 넣을 만한 레이드를 고른다(`MissingRaid`).
  *
- * 걸러내는 것이 셋이다. 셋 다 **권해봐야 못 가는 자리**를 빼는 것이지 경고가 아니다.
+ * 걸러내는 것이 넷이다. 넷 다 **권해봐야 못 가는 자리**를 빼는 것이지 경고가 아니다.
  *
  * | 거르는 것 | 이유 |
  * |---|---|
  * | 자리가 다 찬 공대 | 8/8이면 들어갈 칸이 없다. 미정은 한도가 없어 거르지 않는다 |
  * | 시각이 이미 지난 슬롯 | 금요일에 수요일 공대를 권해봐야 소용없다 |
- * | 레벨컷 미달 | 게임이 입장에서 막는다. 칸의 자동완성과 같은 규칙이다 |
+ * | 레벨컷·전투력컷 미달 | 게임이 입장에서 막는다. 칸의 자동완성과 같은 규칙이다(entryCut.ts) |
+ * | 골드가 없는 레이드 | 빈 **골드** 자리를 메우지 못한다(종막) |
  *
  * **컷을 모르는 레이드와 스펙을 못 받아온 캐릭터는 지나간다.** 모르는 값으로 후보를
  * 지우면 멀쩡한 레이드가 조용히 사라져, 자리가 비었는데 아무것도 안 뜨는 화면이 된다.
@@ -245,7 +247,7 @@ interface CandidateSlot {
 function missingRaids(
   slots: readonly CandidateSlot[],
   weekStart: Date,
-  itemLevel: number | null,
+  spec: EntrySpec,
   goldEarner: boolean,
   taken: ReadonlySet<string>,
   open: number,
@@ -263,11 +265,13 @@ function missingRaids(
       continue;
     }
 
-    const min = raidMinLevel(slot.raidName, slot.difficulty);
-    if (min !== null && itemLevel !== null && itemLevel < min) continue;
+    if (!canEnter(raidEntryCut(slot.raidName, slot.difficulty), spec)) continue;
+
+    const reward = raidReward(slot.raidName, slot.difficulty);
+    if (reward?.clearGold === 0) continue;
 
     // 골드를 못 받는 캐릭터는 0이다. 줄에 찍히는 값과 같은 규칙이라야 어긋나지 않는다.
-    const clearGold = goldEarner ? (raidReward(slot.raidName, slot.difficulty)?.clearGold ?? null) : 0;
+    const clearGold = goldEarner ? (reward?.clearGold ?? null) : 0;
 
     const found = best.get(raid);
     if (!found) {
@@ -494,9 +498,9 @@ export async function getHomework(
     rows.sort(compareHomeworkRows);
 
     /*
-     * 앞의 셋만 골드를 받는다(goldEarners.ts).
+     * 앞의 둘만 골드를 받는다(goldEarners.ts).
      *
-     * 순서가 곧 답이라 여기서는 자르기만 한다. 어느 셋인지는 위의 정렬이 정했고,
+     * 순서가 곧 답이라 여기서는 자르기만 한다. 어느 둘인지는 위의 정렬이 정했고,
      * 사람이 끌어 옮겼으면 그 순서가 그대로 온다.
      */
     const entries: HomeworkEntry[] = rows.map((row, index) => ({
@@ -554,10 +558,15 @@ export async function getHomework(
       missing: missingRaids(
         candidates,
         weekStart,
-        character.itemLevel === null ? null : Number(character.itemLevel),
+        {
+          itemLevel: character.itemLevel === null ? null : Number(character.itemLevel),
+          combatPower: character.combatPower === null ? null : Number(character.combatPower),
+        },
         goldEarner,
         new Set(entries.map((e) => e.raidName.trim())),
-        RAID_GOLD_LIMIT - entries.length,
+        // 골드가 없는 레이드(종막)는 골드 자리를 차지하지 않는다. 골드를 못 받는
+        // 캐릭터는 모든 줄이 0이라 이 기준으로 셀 수 없어 줄 수를 그대로 쓴다.
+        RAID_GOLD_LIMIT - (goldEarner ? entries.filter((e) => e.baseGold !== 0) : entries).length,
       ),
     };
   });
@@ -586,7 +595,7 @@ export class HomeworkError extends Error {
 /**
  * 이 캐릭터의 이번 주 숙제 순서를 박는다.
  *
- * **앞의 셋만 골드를 받으므로**(goldEarners.ts) 이건 순서를 바꾸는 일이 아니라
+ * **앞의 둘만 골드를 받으므로**(goldEarners.ts) 이건 순서를 바꾸는 일이 아니라
  * "어느 레이드에서 골드를 받을 것인가"를 고르는 일이다. 게임에서 사람이 고르는
  * 값이라 앱이 대신 정하지 않는다.
  *

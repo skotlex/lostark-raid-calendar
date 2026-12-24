@@ -217,14 +217,14 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
       {/*
         캐릭터별 숙제.
 
-        **보상이 큰 순으로 세운다.** 앞의 셋만 골드를 받으므로(goldEarners.ts) 이 순서가
+        **보상이 큰 순으로 세운다.** 앞의 둘만 골드를 받으므로(goldEarners.ts) 이 순서가
         곧 "어느 레이드에서 골드를 받을 것인가"다. 요일 순으로 두면 늦은 요일에 잡힌
         큰 레이드가 이유 없이 잘려 나간다. 요일은 줄마다 뱃지로 그대로 보인다.
       */}
       <section className="space-y-2">
         <SectionTitle
           title="캐릭터별 숙제"
-          hint="줄을 끌어 옮기면 골드를 받을 세 개가 바뀝니다 · 빈 줄은 아직 안 잡은 자리입니다"
+          hint="줄을 끌어 옮기면 골드를 받을 두 개가 바뀝니다 · 빈 줄은 아직 안 잡은 자리입니다"
         />
 
         {/*

@@ -17,11 +17,16 @@ export interface RaidPreset {
   difficulties: string[];
 }
 
+/**
+ * 2부(2026-12-23)에서 골드를 주는 레이드 셋과, **파티로 갈 수 있는** 난이도.
+ *
+ * 노말은 동료 모드(혼자)에만 남아 권하지 않는다. 미정 칸에 혼자 도는 노말을 적고
+ * 싶으면 직접 치면 되고, 골드와 컷은 표(raidRewards.ts)에 있다.
+ */
 export const RAID_PRESETS: RaidPreset[] = [
-  { name: "벨가르딘", size: 8, difficulties: ["노말", "하드", "나이트메어"] },
-  { name: "지평의 성당", size: 4, difficulties: ["1단계", "2단계", "3단계"] },
-  { name: "세르카", size: 4, difficulties: ["노말", "하드", "나이트메어"] },
-  { name: "종막:최후의 날", size: 8, difficulties: ["노말", "하드"] },
+  { name: "벨가르딘", size: 8, difficulties: ["하드", "마스터", "나이트메어"] },
+  { name: "세르카", size: 4, difficulties: ["하드", "마스터", "나이트메어"] },
+  { name: "지평의 성당", size: 4, difficulties: ["하드", "마스터"] },
 ];
 
 function presetFor(raidName: string): RaidPreset | undefined {
@@ -51,11 +56,11 @@ export function raidLabel(raidName: string, difficulty: string | null | undefine
  * 난이도 → 뱃지 색 이름.
  *
  * 노말 파랑, 하드 주황, 나이트메어 보라. 게임 밖에서 이미 굳은 관행이라 앱이 새로
- * 정하지 않고 그대로 따른다. 요일 하나에 슬롯이 여럿 늘어서는 화면이라 글자를 읽기
+ * 정하지 않고 그대로 따른다. 2부에 생긴 마스터는 굳은 색이 없어 셋과 갈리는 분홍을 준다. 요일 하나에 슬롯이 여럿 늘어서는 화면이라 글자를 읽기
  * 전에 색으로 먼저 갈리는 편이 훑기 좋다.
  *
- * **부르는 이름이 레이드마다 다르다.** 지평의 성당은 노말·하드 대신 단계로 부르는데
- * 같은 자리의 난이도이므로 색도 같이 간다. 낮은 쪽부터 파랑·주황·보라다.
+ * `1·2·3단계`는 지평의 성당이 2부 전까지 쓰던 이름이다. 지난 주차 편성에 남아 있어
+ * 색을 지우지 않는다.
  *
  * 옛 슬롯이나 자유 입력으로 들어온 모르는 값은 색 없이 회색 뱃지로 둔다. 아무 색이나
  * 붙이면 같은 파랑이 두 가지 뜻을 갖는다.
@@ -63,6 +68,7 @@ export function raidLabel(raidName: string, difficulty: string | null | undefine
 const DIFFICULTY_TONES: Record<string, string> = {
   노말: "normal",
   하드: "hard",
+  마스터: "master",
   나이트메어: "nightmare",
   "1단계": "normal",
   "2단계": "hard",
