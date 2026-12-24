@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 
 import { classEmblem } from "@/lib/classEmblems";
 import { GOLD_LIMIT, goldEarnerIds, isManual } from "@/lib/goldEarners";
@@ -117,10 +117,31 @@ function GoldForm({
 
   const over = picked.size > GOLD_LIMIT;
 
+  /**
+   * 보낼 값은 DOM이 아니라 상태에서 모은다(SlotForm과 같은 이유).
+   *
+   * `<form action={...}>`이면 액션이 끝난 뒤 React가 폼을 초기화한다. 체크박스가 제어
+   * 컴포넌트라 `picked`는 그대로인데 DOM만 처음 그린 값으로 돌아간다. 저장하자마자
+   * 체크가 옛 지정으로 되돌아가 보이고, 그 상태로 한 번 더 저장하면 **DOM에 남은 옛
+   * 값이 실려 가서 정말로 되돌아간다.** onSubmit으로 직접 보내면 초기화가 일어나지 않는다.
+   *
+   * 디스패치는 트랜지션 안에서 부른다. 그래야 `saving`이 켜진다.
+   */
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+
+    const data = new FormData();
+    data.set("slug", slug);
+    data.set("roster", roster.id);
+    // 화면 순서대로 싣는다. Set 순서는 토글한 순서라 뜻이 없다.
+    for (const character of roster.characters) {
+      if (picked.has(character.id)) data.append("earner", character.id);
+    }
+    startTransition(() => submit(data));
+  }
+
   return (
-    <form action={submit} className="space-y-2">
-      <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="roster" value={roster.id} />
+    <form onSubmit={onSubmit} className="space-y-2">
 
       <ul className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
         {roster.characters.map((character) => {
@@ -136,8 +157,6 @@ function GoldForm({
               >
                 <input
                   type="checkbox"
-                  name="earner"
-                  value={character.id}
                   checked={on}
                   onChange={() => toggle(character.id)}
                   className="accent-[var(--accent)]"
