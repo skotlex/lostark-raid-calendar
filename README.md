@@ -231,8 +231,14 @@ npm run db:seed
 - `/`를 열면 `/login`으로 넘어가는지
 - 디스코드 로그인 후 길드 멤버만 들어오는지
 - 편성 칸에 닉네임을 넣어 로아 조회가 되는지
-- Settings → Cron Jobs에 `/api/sync-all`이 두 줄 등록됐는지. `Run` 버튼이 **200**을
-  돌려주면 인증까지 정상입니다. **503**이면 `CRON_SECRET`이 빠진 것입니다
+- Observability → Schedules → Cron Jobs 탭에 `/api/sync-all`이 두 줄 등록됐는지.
+  실행 기록은 각 줄의 `View Logs`에서 봅니다
+- `CRON_SECRET`이 들어갔는지. 인증 없이 한 번 불러 보면 갱신은 돌지 않고 결과만 옵니다.
+  **401**이면 정상, **503**이면 값이 비어 있는 것입니다
+
+```bash
+curl -i https://<배포-도메인>/api/sync-all
+```
 - 함수가 서울에서 도는지. 응답 헤더 `X-Vercel-Id`가 `icn1::icn1::...` 이어야 합니다.
   뒤쪽이 다른 지역이면 `vercel.json`이 배포에 반영되지 않은 것입니다
 
