@@ -13,8 +13,8 @@
  * 틀어져 "이번 주에 얼마 벌었나"를 잘못 알려주는 편이 빈칸보다 나쁘다.
  *
  * 난이도에 따라 골드의 일부가 **캐릭터 귀속**으로 들어온다(세르카 하드 파티는 42,000 중
- * 31,500). 표에는 귀속을 포함한 합계만 둔다. 거래가능만 따로 세야 할 일이 생기면 그때
- * 칸을 나눈다.
+ * 31,500). 합계(`clearGold`)와 그중 귀속(`boundGold`)을 함께 둔다. 동료 모드는 전부
+ * 귀속이라 칸을 따로 두지 않고 `goldFor`가 가른다.
  *
  * **노말은 동료 모드(혼자)에만 있다.** 파티로는 갈 수 없어 프리셋(raids.ts)에는 없지만,
  * 미정 칸에 혼자 도는 레이드로 적을 수 있으므로 값은 들고 있는다. 하드·마스터는 동료와
@@ -29,6 +29,8 @@ import type { EntryCut } from "./entryCut";
 export interface RaidReward {
   /** 레이드를 다 밀었을 때 받는 골드 합계 */
   clearGold: number;
+  /** 그중 캐릭터 귀속으로 들어오는 몫. **파티 모드** 기준이다(`goldFor`) */
+  boundGold: number;
   /** 더보기를 다 켰을 때 나가는 골드 합계. 양수로 둔다 */
   moreCost: number;
   /** 입장 템레벨. 확인하지 못했으면 null */
@@ -43,37 +45,43 @@ export interface RaidReward {
  * **표에서 지우지 않고 0으로 둔다.** 지우면 "모르는 레이드"가 되어 화면이 `-`를 찍는데,
  * 이건 값을 아는 것이다. 바뀐 뒤의 입장 조건은 공지에 없어 비워 둔다.
  */
-const NO_GOLD: RaidReward = { clearGold: 0, moreCost: 0, minLevel: null, minCombatPower: null };
+const NO_GOLD: RaidReward = {
+  clearGold: 0,
+  boundGold: 0,
+  moreCost: 0,
+  minLevel: null,
+  minCombatPower: null,
+};
 
 const REWARDS: Record<string, Record<string, RaidReward>> = {
   벨가르딘: {
     // 16,000(5,120) + 24,000(7,680)
-    노말: { clearGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2000 },
+    노말: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2000 },
     // 20,000(6,400) + 30,000(9,600)
-    하드: { clearGold: 50000, moreCost: 16000, minLevel: 1740, minCombatPower: 3400 },
+    하드: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: 1740, minCombatPower: 3400 },
     // 24,800(7,940) + 37,200(11,900)
-    마스터: { clearGold: 62000, moreCost: 19840, minLevel: 1765, minCombatPower: 5700 },
+    마스터: { clearGold: 62000, boundGold: 15500, moreCost: 19840, minLevel: 1765, minCombatPower: 5700 },
     // 30,000(9,600) + 45,000(14,400)
-    나이트메어: { clearGold: 75000, moreCost: 24000, minLevel: 1790, minCombatPower: 8800 },
+    나이트메어: { clearGold: 75000, boundGold: 0, moreCost: 24000, minLevel: 1790, minCombatPower: 8800 },
   },
   세르카: {
     // 13,500(4,320) + 16,500(5,280)
-    노말: { clearGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1250 },
+    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1250 },
     // 16,500(5,280) + 25,500(8,160)
-    하드: { clearGold: 42000, moreCost: 13440, minLevel: 1715, minCombatPower: 2650 },
+    하드: { clearGold: 42000, boundGold: 31500, moreCost: 13440, minLevel: 1715, minCombatPower: 2650 },
     // 20,000(6,400) + 30,000(9,600)
-    마스터: { clearGold: 50000, moreCost: 16000, minLevel: 1740, minCombatPower: 4400 },
+    마스터: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: 1740, minCombatPower: 4400 },
     // 25,600(8,190) + 38,400(12,290)
-    나이트메어: { clearGold: 64000, moreCost: 20480, minLevel: 1765, minCombatPower: 6900 },
+    나이트메어: { clearGold: 64000, boundGold: 16000, moreCost: 20480, minLevel: 1765, minCombatPower: 6900 },
   },
   // 나이트메어가 없다
   "지평의 성당": {
     // 13,500(4,320) + 16,500(5,280)
-    노말: { clearGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1000 },
+    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1000 },
     // 16,000(5,120) + 24,000(7,680)
-    하드: { clearGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2350 },
+    하드: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2350 },
     // 20,000(6,400) + 30,000(9,600)
-    마스터: { clearGold: 50000, moreCost: 16000, minLevel: 1740, minCombatPower: 3900 },
+    마스터: { clearGold: 50000, boundGold: 50000, moreCost: 16000, minLevel: 1740, minCombatPower: 3900 },
   },
   "종막:최후의 날": { 노말: NO_GOLD, 하드: NO_GOLD },
 };
@@ -99,6 +107,38 @@ export function raidReward(
 /** 표에 값이 있는 레이드인지. 요일표에서 이름을 고를 때 참고용으로 쓴다. */
 export function hasReward(raidName: string): boolean {
   return Boolean(REWARDS[raidName.trim()]);
+}
+
+/** 이 캐릭터가 골드를 어떻게 받는가(goldEarners.ts). */
+export type GoldKind = "full" | "bound" | "none";
+
+export interface GoldShare {
+  /** 귀속까지 합친 골드. 보상 표에 없으면 null */
+  total: number | null;
+  /** 그중 캐릭터 귀속 */
+  bound: number;
+}
+
+/**
+ * 이 캐릭터가 이 레이드에서 받을 골드. 주간 한도는 따지지 않는다(homeworkOrder.ts).
+ *
+ * `solo`는 미정 슬롯이다. 혼자 도는 칸이라 게임의 동료 모드이고, 동료 모드는 난이도와
+ * 상관없이 전부 귀속이다. **나이트메어만 예외다** — 동료 모드에 없는 난이도라 미정에
+ * 적혀 있어도 파티로 간 것이다.
+ */
+export function goldFor(
+  raidName: string,
+  difficulty: string | null | undefined,
+  kind: GoldKind,
+  solo: boolean,
+): GoldShare {
+  if (kind === "none") return { total: 0, bound: 0 };
+
+  const reward = raidReward(raidName, difficulty);
+  if (!reward) return { total: null, bound: 0 };
+
+  const allBound = kind === "bound" || (solo && difficulty?.trim() !== "나이트메어");
+  return { total: reward.clearGold, bound: allBound ? reward.clearGold : reward.boundGold };
 }
 
 /**

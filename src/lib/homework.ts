@@ -3,10 +3,10 @@ import "server-only";
 import { lopecLag } from "./characters";
 import type { ScoreLag } from "./lopec";
 import { type EntrySpec, canEnter } from "./entryCut";
-import { NO_ROSTER, RAID_GOLD_LIMIT, goldEarnerIds } from "./goldEarners";
-import { compareHomeworkRows, goldAt } from "./homeworkOrder";
+import { NO_ROSTER, RAID_GOLD_LIMIT, goldKinds } from "./goldEarners";
+import { boundAt, compareHomeworkRows, goldAt } from "./homeworkOrder";
 import { prisma } from "./prisma";
-import { raidEntryCut, raidReward } from "./raidRewards";
+import { type GoldKind, goldFor, raidEntryCut, raidReward } from "./raidRewards";
 import { raidLabel } from "./raids";
 import { compareWeekDay, dayOffsetInWeek, getWeekStart, isUndecided } from "./week";
 
@@ -57,6 +57,8 @@ export interface HomeworkEntry {
    * 흘리고 있는지가 나온다.
    */
   clearGold: number | null;
+  /** `clearGold` 중 캐릭터 귀속 몫 */
+  boundGold: number;
   moreCost: number | null;
   /**
    * 한도를 따지기 전, 이 레이드가 원래 주는 골드. 표에 없으면 null.
@@ -66,6 +68,8 @@ export interface HomeworkEntry {
    * 골드를 못 받는 캐릭터는 여기도 0이다. 순서를 어떻게 바꿔도 0이라야 맞다.
    */
   baseGold: number | null;
+  /** `baseGold` 중 캐릭터 귀속 몫 */
+  baseBound: number;
 }
 
 /**
@@ -97,6 +101,8 @@ export interface MissingRaid {
    * 가므로 후보에서 빼지는 않는다. 화면이 0을 보고 숫자를 감춘다.
    */
   clearGold: number | null;
+  /** 그중 캐릭터 귀속 몫 */
+  boundGold: number;
 }
 
 export interface HomeworkCharacter {
@@ -111,20 +117,16 @@ export interface HomeworkCharacter {
   lopecLag: ScoreLag | null;
   entries: HomeworkEntry[];
   /**
-   * 주간 골드를 받는 캐릭터인가.
+   * 주간 골드를 어떻게 받는가.
    *
-   * 원정대 하나에서 여섯뿐이다(goldEarners.ts). 아닌 캐릭터도 레이드는 가므로 숙제
-   * 목록에는 그대로 있고, 골드만 0으로 센다.
+   * 제대로 받는 것은 원정대 하나에서 여섯뿐이다(goldEarners.ts). 나머지는 전부
+   * 귀속으로 받거나(`bound`), 여섯을 덜 지정했으면 못 받는다(`none`).
    */
-  goldEarner: boolean;
+  goldKind: GoldKind;
   /** 원정대 이름. 불러오기로 등록하지 않았으면 null */
   rosterLabel: string | null;
   /** 아직 하지 않은 숙제 수 */
   remaining: number;
-  /** 이번 주에 들어올 클리어 골드 합계. 표에 없는 레이드는 빠진다 */
-  clearGold: number;
-  /** 더보기를 모두 켰을 때 나가는 골드 합계 */
-  moreCost: number;
   /**
    * 못 채운 골드 자리에 넣을 만한 레이드. 둘을 채웠으면 비어 있다.
    *
@@ -139,23 +141,32 @@ export interface RaidSummary {
   /** 이 레이드에 편성된 내 캐릭터. 다녀온 사람은 done이 켜진다 */
   characters: { name: string; done: boolean }[];
   remaining: number;
-  /** 남은 숙제에서 들어올 골드 */
+  /** 남은 숙제에서 들어올 **거래 가능** 골드 */
   remainingGold: number;
-  /** 다녀온 것까지 합쳐 이 레이드가 이번 주에 주는 골드 */
+  /** 다녀온 것까지 합쳐 이 레이드가 이번 주에 주는 **거래 가능** 골드 */
   totalGold: number;
+  /** 같은 기준의 귀속 골드 */
+  totalBound: number;
 }
 
 export interface Homework {
   characters: HomeworkCharacter[];
   raids: RaidSummary[];
-  /** 남은 숙제에서 들어올 골드 합계 */
+  /**
+   * 남은 숙제에서 들어올 **거래 가능** 골드 합계.
+   *
+   * 귀속은 섞지 않고 `totalBound`로 따로 센다. 그 캐릭터 안에서만 쓰는 골드라 합쳐
+   * 놓으면 "이번 주에 얼마 벌었나"가 부풀어 보인다.
+   */
   remainingGold: number;
-  /** 이번 주 편성 전체의 클리어 골드 합계 */
+  /** 이번 주 편성 전체의 거래 가능 골드 합계 */
   totalGold: number;
+  /** 이번 주 편성 전체의 귀속 골드 합계 */
+  totalBound: number;
   /**
    * 더보기를 모두 켰을 때 나가는 골드 합계. 양수다.
    *
-   * 뺀 값을 미리 담지 않는다. 화면이 `totalGold - totalMoreCost`로 쓰는데,
+   * 뺀 값을 미리 담지 않는다. 화면이 `거래 가능 + 귀속 - 더보기`로 쓰는데,
    * 캐릭터 카드도 같은 식으로 계산하고 있어 두 곳이 같은 모양이라야 어긋나지 않는다.
    */
   totalMoreCost: number;
@@ -168,10 +179,10 @@ export interface Homework {
 /**
  * 정렬하기 전의 한 줄. 한도를 매기려면 순서가 먼저 정해져야 한다.
  *
- * `HomeworkEntry`와 달리 `clearGold`가 없다. 그 값이 이 목록에서 몇 번째냐에
+ * `HomeworkEntry`와 달리 `clearGold`·`boundGold`가 없다. 그 값이 이 목록에서 몇 번째냐에
  * 달려 있어서, 줄을 세우기 전에는 아직 답이 없다.
  */
-interface Row extends Omit<HomeworkEntry, "clearGold"> {
+interface Row extends Omit<HomeworkEntry, "clearGold" | "boundGold"> {
   /** `Assignment.homeworkOrder`. 사람이 끌어 옮긴 자리. 안 옮겼으면 null */
   order: number | null;
 }
@@ -248,7 +259,7 @@ function missingRaids(
   slots: readonly CandidateSlot[],
   weekStart: Date,
   spec: EntrySpec,
-  goldEarner: boolean,
+  kind: GoldKind,
   taken: ReadonlySet<string>,
   open: number,
 ): MissingRaid[] {
@@ -267,11 +278,15 @@ function missingRaids(
 
     if (!canEnter(raidEntryCut(slot.raidName, slot.difficulty), spec)) continue;
 
-    const reward = raidReward(slot.raidName, slot.difficulty);
-    if (reward?.clearGold === 0) continue;
+    if (raidReward(slot.raidName, slot.difficulty)?.clearGold === 0) continue;
 
     // 골드를 못 받는 캐릭터는 0이다. 줄에 찍히는 값과 같은 규칙이라야 어긋나지 않는다.
-    const clearGold = goldEarner ? (reward?.clearGold ?? null) : 0;
+    const { total: clearGold, bound: boundGold } = goldFor(
+      slot.raidName,
+      slot.difficulty,
+      kind,
+      isUndecided(slot.dayOfWeek),
+    );
 
     const found = best.get(raid);
     if (!found) {
@@ -280,6 +295,7 @@ function missingRaids(
         difficulty: slot.difficulty,
         label: raidLabel(slot.raidName, slot.difficulty),
         clearGold,
+        boundGold,
         dayOfWeek: slot.dayOfWeek,
         startTime: slot.startTime,
       });
@@ -291,6 +307,7 @@ function missingRaids(
       found.difficulty = slot.difficulty;
       found.label = raidLabel(slot.raidName, slot.difficulty);
       found.clearGold = clearGold;
+      found.boundGold = boundGold;
       found.dayOfWeek = slot.dayOfWeek;
       found.startTime = slot.startTime;
     }
@@ -306,11 +323,12 @@ function missingRaids(
     })
     .slice(0, open)
     // 요일·시각은 여기서 떨군다. 화면이 쓸 수 없는 값이라 실어 보낼 이유가 없다.
-    .map(({ raidName, difficulty, label, clearGold }) => ({
+    .map(({ raidName, difficulty, label, clearGold, boundGold }) => ({
       raidName,
       difficulty,
       label,
       clearGold,
+      boundGold,
     }));
 }
 
@@ -330,6 +348,7 @@ export async function getHomework(
       raids: [],
       remainingGold: 0,
       totalGold: 0,
+      totalBound: 0,
       totalMoreCost: 0,
       totalCount: 0,
       remainingCount: 0,
@@ -436,23 +455,23 @@ export async function getHomework(
     byRoster.set(key, list);
   }
 
-  const earners = new Set<string>();
+  const kinds = new Map<string, GoldKind>();
   for (const list of byRoster.values()) {
-    for (const id of goldEarnerIds(
+    for (const [id, kind] of goldKinds(
       list.map((c) => ({
         id: c.id,
         itemLevel: c.itemLevel === null ? null : Number(c.itemLevel),
         goldEarner: c.goldEarner,
       })),
     )) {
-      earners.add(id);
+      kinds.set(id, kind);
     }
   }
 
   const raids = new Map<string, RaidSummary>();
 
   const result: HomeworkCharacter[] = characters.map((character) => {
-    const goldEarner = earners.has(character.id);
+    const kind = kinds.get(character.id) ?? "none";
     const rows: Row[] = [];
 
     for (const assignment of character.assignments) {
@@ -462,6 +481,7 @@ export async function getHomework(
 
       const reward = raidReward(slot.raidName, slot.difficulty);
       const claimable = isUndecided(slot.dayOfWeek);
+      const gold = goldFor(slot.raidName, slot.difficulty, kind, claimable);
 
       rows.push({
         slotId: slot.id,
@@ -486,11 +506,12 @@ export async function getHomework(
          * null은 "보상 표에 없는 레이드"라는 뜻이고 화면이 `-`를 찍는다. 여기는 값을
          * 아는데 이 캐릭터에게 안 들어오는 것이라 0이 맞다.
          *
-         * 더보기도 공짜다. 골드를 못 받는 대신 더보기 비용이 붙지 않는다.
-         * 한도를 넘긴 자리는 이와 다르다. 골드를 받는 캐릭터라 더보기 값은 치른다.
+         * 더보기 값은 골드를 받는지와 상관없이 누구나 치른다. 무료 더보기는 2부에서
+         * 없어졌다.
          */
-        baseGold: goldEarner ? (reward?.clearGold ?? null) : 0,
-        moreCost: goldEarner ? (reward?.moreCost ?? null) : 0,
+        baseGold: gold.total,
+        baseBound: gold.bound,
+        moreCost: reward?.moreCost ?? null,
         order: assignment.homeworkOrder,
       });
     }
@@ -513,8 +534,10 @@ export async function getHomework(
       done: row.done,
       claimable: row.claimable,
       clearGold: goldAt(row.baseGold, index),
+      boundGold: boundAt(row.baseBound, index),
       moreCost: row.moreCost,
       baseGold: row.baseGold,
+      baseBound: row.baseBound,
     }));
 
     for (const entry of entries) {
@@ -524,12 +547,15 @@ export async function getHomework(
         remaining: 0,
         remainingGold: 0,
         totalGold: 0,
+        totalBound: 0,
       };
       summary.characters.push({ name: character.name, done: entry.done });
-      summary.totalGold += entry.clearGold ?? 0;
+      const tradable = (entry.clearGold ?? 0) - entry.boundGold;
+      summary.totalGold += tradable;
+      summary.totalBound += entry.boundGold;
       if (!entry.done) {
         summary.remaining += 1;
-        summary.remainingGold += entry.clearGold ?? 0;
+        summary.remainingGold += tradable;
       }
       raids.set(entry.raidName, summary);
     }
@@ -543,11 +569,9 @@ export async function getHomework(
       lopecScore: character.lopecScore === null ? null : Number(character.lopecScore),
       lopecLag: lopecLag(character),
       entries,
-      goldEarner,
+      goldKind: kind,
       rosterLabel: character.roster?.label ?? null,
       remaining: entries.filter((e) => !e.done).length,
-      clearGold: entries.reduce((sum, e) => sum + (e.clearGold ?? 0), 0),
-      moreCost: entries.reduce((sum, e) => sum + (e.moreCost ?? 0), 0),
       /*
        * 남은 골드 자리에 후보를 세운다.
        *
@@ -562,11 +586,11 @@ export async function getHomework(
           itemLevel: character.itemLevel === null ? null : Number(character.itemLevel),
           combatPower: character.combatPower === null ? null : Number(character.combatPower),
         },
-        goldEarner,
+        kind,
         new Set(entries.map((e) => e.raidName.trim())),
         // 골드가 없는 레이드(종막)는 골드 자리를 차지하지 않는다. 골드를 못 받는
         // 캐릭터는 모든 줄이 0이라 이 기준으로 셀 수 없어 줄 수를 그대로 쓴다.
-        RAID_GOLD_LIMIT - (goldEarner ? entries.filter((e) => e.baseGold !== 0) : entries).length,
+        RAID_GOLD_LIMIT - (kind === "none" ? entries : entries.filter((e) => e.baseGold !== 0)).length,
       ),
     };
   });
@@ -577,8 +601,11 @@ export async function getHomework(
     characters: withWork,
     raids: [...raids.values()],
     remainingGold: [...raids.values()].reduce((sum, r) => sum + r.remainingGold, 0),
-    totalGold: withWork.reduce((sum, c) => sum + c.clearGold, 0),
-    totalMoreCost: withWork.reduce((sum, c) => sum + c.moreCost, 0),
+    totalGold: [...raids.values()].reduce((sum, r) => sum + r.totalGold, 0),
+    totalBound: [...raids.values()].reduce((sum, r) => sum + r.totalBound, 0),
+    totalMoreCost: withWork
+      .flatMap((c) => c.entries)
+      .reduce((sum, e) => sum + (e.moreCost ?? 0), 0),
     totalCount: withWork.reduce((sum, c) => sum + c.entries.length, 0),
     remainingCount: withWork.reduce((sum, c) => sum + c.remaining, 0),
   };

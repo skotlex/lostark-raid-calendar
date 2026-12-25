@@ -109,24 +109,29 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
 
         <div className="grid gap-3 sm:grid-cols-2">
           <Progress
-            label="남은 골드"
+            label="남은 골드 (거래 가능)"
             // 단위는 분모에만 붙인다. `179,000 / 250,000 G`면 한 번만 읽어도 둘 다
             // 골드인 줄 알고, 앞뒤로 붙이면 같은 글자가 두 번 나와 숫자가 덜 읽힌다.
             value={gold.format(homework.remainingGold)}
             total={`/ ${gold.format(homework.totalGold)} G`}
             /*
-              더보기 값을 뺀 합계. 캐릭터 카드의 "더보기 함"과 같은 계산이다.
+              귀속은 막대에 섞지 않고 옆에 따로 적는다. 더보기 값까지 뺀 합계는
+              캐릭터 카드의 "더보기 후 합계"와 같은 계산이다.
 
               막대와 큰 숫자는 더보기를 안 켠 기준으로 둔다. 켤지 말지는 그때 정하는
               것이고 자리에 따라 달라져 편성표가 알 수 없다(CLAUDE.md 2-3).
               그래도 다 켜면 얼마가 남는지는 이 화면에서 바로 보여야 한다.
             */
             note={
-              homework.totalMoreCost > 0
-                ? `(더보기 제외: ${gold.format(
-                    homework.totalGold - homework.totalMoreCost,
-                  )} G)`
-                : undefined
+              [
+                homework.totalBound > 0 && `+ 귀속 ${gold.format(homework.totalBound)} G`,
+                homework.totalMoreCost > 0 &&
+                  `(더보기 후 합계: ${gold.format(
+                    homework.totalGold + homework.totalBound - homework.totalMoreCost,
+                  )} G)`,
+              ]
+                .filter(Boolean)
+                .join(" ") || undefined
             }
             done={homework.totalGold - homework.remainingGold}
             all={homework.totalGold}
@@ -187,7 +192,13 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
                   raid.remaining > 0 ? "text-accent" : "text-text-dim"
                 }`}
               >
-                {raid.totalGold > 0 ? `${gold.format(raid.totalGold)} G` : "-"}
+                {raid.totalGold > 0 && `${gold.format(raid.totalGold)} G`}
+                {raid.totalGold === 0 && raid.totalBound === 0 && "-"}
+                {raid.totalBound > 0 && (
+                  <span className="ml-1 text-xs text-text-faint">
+                    {raid.totalGold > 0 && "+ "}귀속 {gold.format(raid.totalBound)} G
+                  </span>
+                )}
               </span>
             </div>
 
@@ -271,20 +282,16 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
               </div>
 
               {/*
-                골드를 받는 캐릭터인가. 원정대 하나에서 여섯뿐이다(goldEarners.ts).
+                골드를 제대로 받는 캐릭터인가. 원정대 하나에서 여섯뿐이다(goldEarners.ts).
 
-                아래 골드 줄이 0으로 찍히는 이유가 여기 있어야 한다. 표시가 없으면
-                "왜 이 캐릭터만 0원이지"를 설명할 자리가 화면에 없다.
+                아래 골드가 전부 귀속이거나 0인 이유가 여기 있어야 한다. 표시가 없으면
+                "왜 이 캐릭터만 다르지"를 설명할 자리가 화면에 없다.
               */}
               <span
-                className={`shrink-0 ${character.goldEarner ? "" : "opacity-55"}`}
-                title={
-                  character.goldEarner
-                    ? "주간 골드를 받는 캐릭터입니다"
-                    : "골드를 받지 않는 캐릭터입니다. 대신 더보기가 무료입니다"
-                }
+                className={`shrink-0 ${character.goldKind === "full" ? "" : "opacity-55"}`}
+                title={GOLD_KIND_TITLE[character.goldKind]}
               >
-                <GoldIcon earning={character.goldEarner} />
+                <GoldIcon earning={character.goldKind === "full"} />
               </span>
             </div>
 
@@ -301,6 +308,12 @@ export default async function HomeworkPage({ params }: PageProps<"/i/[slug]/home
     </div>
   );
 }
+
+const GOLD_KIND_TITLE = {
+  full: "주간 골드를 받는 캐릭터입니다",
+  bound: "골드 획득 캐릭터가 아니라 골드를 전부 캐릭터 귀속으로 받습니다",
+  none: "골드를 받지 않는 캐릭터입니다. 골드 획득 캐릭터를 여섯 모두 지정하면 귀속 골드를 받습니다",
+} as const;
 
 /** 덩어리마다 무엇을 보는 화면인지 한 줄로 알린다. */
 function SectionTitle({ title, hint }: { title: string; hint: string }) {
@@ -331,7 +344,7 @@ function Progress({
   value: string;
   total: string;
   /**
-   * 합계 옆에 덧붙이는 값. 지금은 더보기 값을 뺀 골드가 들어간다.
+   * 합계 옆에 덧붙이는 값. 지금은 귀속 골드와 더보기 값을 뺀 합계가 들어간다.
    *
    * 막대와 큰 숫자는 계획을 세울 때 보는 값이라 하나여야 한다. 둘째 값을 같은 크기로
    * 세우면 어느 쪽이 기준인지 매번 다시 정해야 한다. 흐리게, 괄호로 뒤에 붙인다.

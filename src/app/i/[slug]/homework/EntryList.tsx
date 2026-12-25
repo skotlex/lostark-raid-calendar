@@ -4,7 +4,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 
 import { RAID_GOLD_LIMIT } from "@/lib/goldEarners";
 import type { HomeworkEntry, MissingRaid } from "@/lib/homework";
-import { goldAt, isGoldCapped } from "@/lib/homeworkOrder";
+import { boundAt, goldAt, isGoldCapped } from "@/lib/homeworkOrder";
 import { difficultyTone } from "@/lib/raids";
 import { dayName, isUndecided } from "@/lib/week";
 
@@ -305,9 +305,11 @@ export function EntryList({
   }
 
   let earned = 0;
+  let bound = 0;
   let cost = 0;
   rows.forEach((entry, index) => {
     earned += goldAt(entry.baseGold, index) ?? 0;
+    bound += boundAt(entry.baseBound, index);
     cost += entry.moreCost ?? 0;
   });
   const remaining = rows.filter((e) => !e.done).length;
@@ -415,6 +417,7 @@ export function EntryList({
                 */}
                 <span className="ml-auto text-xs tabular text-support">
                   {raid.clearGold ? `+${gold.format(raid.clearGold)} G` : ""}
+                  <BoundNote total={raid.clearGold} bound={raid.boundGold} />
                 </span>
               </li>
             );
@@ -424,6 +427,7 @@ export function EntryList({
           // 골드를 아예 못 받는 캐릭터는 한도와 상관이 없다. 이유가 따로 있다.
           const capped = isGoldCapped(entry.baseGold, index);
           const earning = goldAt(entry.baseGold, index);
+          const boundPart = boundAt(entry.baseBound, index);
           return (
             <li
               key={entry.slotId}
@@ -542,6 +546,7 @@ export function EntryList({
                 }
               >
                 {earning === null ? "-" : `${gold.format(earning)} G`}
+                <BoundNote total={earning} bound={boundPart} />
               </span>
             </li>
           );
@@ -549,8 +554,11 @@ export function EntryList({
       </ul>
 
       {/*
-        더보기는 골드를 주는 것이 아니라 **쓰는** 것이다. 그래서 두 줄로 나눈다.
-        위는 그냥 클리어만 했을 때, 아래는 더보기를 다 켰을 때 손에 남는 골드다.
+        거래 가능과 귀속을 줄로 가른다. 귀속은 이 캐릭터 안에서만 쓰는 골드라 합쳐
+        놓으면 번 돈이 부풀어 보인다.
+
+        더보기는 골드를 주는 것이 아니라 **쓰는** 것이라 또 한 줄이다. 두 골드를 합친
+        데서 뺀다. 어느 쪽에서 먼저 나가는지는 앱이 모르므로 가르지 않는다.
         한 줄에 "75,000 G 더보기 -24,000"으로만 두면 결국 얼마가 남는지는
         머리로 빼야 한다.
       */}
@@ -579,17 +587,25 @@ export function EntryList({
         </div>
 
         <div className="flex items-baseline gap-x-2">
-          <span className="text-text-faint">더보기 안 함</span>
-          <span className="ml-auto tabular text-text-dim">{gold.format(earned)} G</span>
+          <span className="text-text-faint">거래 가능</span>
+          <span className="ml-auto tabular text-text-dim">{gold.format(earned - bound)} G</span>
         </div>
+
+        {bound > 0 && (
+          <div className="flex items-baseline gap-x-2">
+            <span className="text-text-faint">귀속</span>
+            <span className="ml-auto tabular text-text-dim">{gold.format(bound)} G</span>
+          </div>
+        )}
 
         {cost > 0 && (
           <div className="flex items-baseline gap-x-2">
-            <span className="text-text-faint">더보기 함</span>
+            <span className="text-text-faint" title="거래 가능과 귀속을 합친 값에서 더보기 비용을 뺀 골드입니다">
+              더보기 후 합계
+            </span>
             {/*
               빠지는 값은 결과 바로 왼쪽에 붙인다. 라벨 뒤에 두었더니 줄 양 끝에
-              숫자가 하나씩 떨어져 있어, 위 줄의 179,000에서 얼마가 빠져 이 줄의
-              121,720이 되었는지를 눈이 한 번 건너뛰어야 했다. 붙여 두면
+              숫자가 하나씩 떨어져 있어, 얼마가 빠져 이 줄의 121,720이 되었는지를 눈이 한 번 건너뛰어야 했다. 붙여 두면
               `-57,280  121,720 G`가 한 덩어리로 읽힌다.
             */}
             <span className="ml-auto tabular text-danger">-{gold.format(cost)} G</span>
@@ -604,5 +620,22 @@ export function EntryList({
         {claiming && <p className="sr-only">보상 수령을 저장하는 중입니다</p>}
       </div>
     </>
+  );
+}
+
+/**
+ * 금액 뒤에 붙는 귀속 표시.
+ *
+ * 전부 귀속이면 같은 숫자를 두 번 적지 않고 글자만 붙인다. 일부면 몫을 적는다.
+ */
+function BoundNote({ total, bound }: { total: number | null; bound: number }) {
+  if (!total || bound <= 0) return null;
+  return (
+    <span
+      className="ml-1 text-[11px] text-text-faint"
+      title={`${gold.format(bound)} G는 이 캐릭터에 귀속됩니다`}
+    >
+      {bound >= total ? "귀속" : `(귀속 ${gold.format(bound)})`}
+    </span>
   );
 }

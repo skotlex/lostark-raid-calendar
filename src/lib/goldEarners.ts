@@ -5,7 +5,8 @@
  * 다른 것을 센다.
  *
  *   **원정대 하나에서 주간 레이드 골드를 받는 캐릭터는 6명이다.**
- *   그 밖의 캐릭터는 골드를 못 받는 대신 더보기가 무료다.
+ *   여섯을 다 지정했으면 그 밖의 캐릭터는 전부 **캐릭터 귀속**으로 받는다. 여섯을 못
+ *   채웠으면 못 받는다. 무료 더보기는 2부에서 없어져 누구나 값을 치른다.
  *
  *   **그 6명도 한 캐릭터당 주 2개 레이드까지만 골드를 받는다.**
  *   2부(2026-12-23)에서 3개에서 줄었다. 세 번째부터는 0이다. 더보기 비용은 그대로 나간다.
@@ -14,6 +15,8 @@
  * 사람 아래 원정대가 여럿이고, 원정대마다 따로 6명을 받는다. 사람 단위로 세면
  * 부계정이 통째로 골드를 못 받는 것으로 나온다.
  */
+
+import type { GoldKind } from "./raidRewards";
 
 /** 원정대 하나가 주간 골드를 받을 수 있는 캐릭터 수. */
 export const GOLD_LIMIT = 6;
@@ -25,8 +28,7 @@ export const GOLD_LIMIT = 6;
  * 없다. 기본은 보상이 큰 둘이고(손대지 않아도 최대가 된다), 숙제 화면에서 끌어
  * 옮기면 그 순서를 따른다(homework.ts).
  *
- * 넘긴 레이드는 골드가 0이지만 **더보기 비용은 그대로 센다.** 골드를 못 받는
- * 캐릭터가 더보기까지 공짜인 것과 다르다. 이쪽은 골드를 받는 캐릭터라 값을 치른다.
+ * 넘긴 레이드는 골드가 0이지만 **더보기 비용은 그대로 센다.**
  */
 export const RAID_GOLD_LIMIT = 2;
 
@@ -61,6 +63,18 @@ export function goldEarnerIds(characters: readonly GoldCandidate[]): Set<string>
     .sort((a, b) => (b.itemLevel ?? -1) - (a.itemLevel ?? -1))
     .slice(0, GOLD_LIMIT);
   return new Set(auto.map((c) => c.id));
+}
+
+/**
+ * 캐릭터마다 골드를 받는 방식.
+ *
+ * 여섯이 다 차야 나머지가 귀속 골드를 받는다. 덜 찼으면 게임이 입장할 때 지정할지를
+ * 묻고, 지정하지 않으면 골드가 없다.
+ */
+export function goldKinds(characters: readonly GoldCandidate[]): Map<string, GoldKind> {
+  const earners = goldEarnerIds(characters);
+  const rest: GoldKind = earners.size >= GOLD_LIMIT ? "bound" : "none";
+  return new Map(characters.map((c) => [c.id, earners.has(c.id) ? "full" : rest]));
 }
 
 /** 이 원정대를 사람이 지정해 두었는가. 화면에서 "자동"과 구분해 알린다. */

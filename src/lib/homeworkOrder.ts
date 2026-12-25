@@ -19,6 +19,8 @@ export interface OrderableRow {
   startTime: string;
   /** 한도를 따지기 전 이 레이드가 주는 골드. 보상 표에 없으면 null */
   baseGold: number | null;
+  /** `baseGold` 중 캐릭터 귀속 몫 */
+  baseBound: number;
   /** `Assignment.homeworkOrder`. 사람이 끌어 옮긴 자리. 안 옮겼으면 null */
   order: number | null;
 }
@@ -49,6 +51,9 @@ export function compareHomeworkRows(a: OrderableRow, b: OrderableRow): number {
   const gold = (b.baseGold ?? -1) - (a.baseGold ?? -1);
   if (gold !== 0) return gold;
 
+  // 합계가 같으면 거래 가능한 몫이 큰 쪽이다(세르카 마스터 > 지평의 성당 마스터).
+  if (a.baseBound !== b.baseBound) return a.baseBound - b.baseBound;
+
   // 보상이 같으면 요일 순이다. 미정은 일정에 자리가 없으므로 맨 뒤다(WEEK_DAYS).
   const day = compareWeekDay(a.dayOfWeek, b.dayOfWeek);
   return day !== 0 ? day : a.startTime.localeCompare(b.startTime);
@@ -65,6 +70,11 @@ export function compareHomeworkRows(a: OrderableRow, b: OrderableRow): number {
  */
 export function goldAt(baseGold: number | null, index: number): number | null {
   return index >= RAID_GOLD_LIMIT ? 0 : baseGold;
+}
+
+/** 그중 귀속으로 들어오는 골드. 한도를 넘기면 함께 0이다. */
+export function boundAt(baseBound: number, index: number): number {
+  return index >= RAID_GOLD_LIMIT ? 0 : baseBound;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { belowLevelCut, belowPowerCut, canEnter } from "./entryCut";
-import { raidEntryCut, raidReward } from "./raidRewards";
+import { goldFor, raidEntryCut, raidReward } from "./raidRewards";
 import { RAID_PRESETS } from "./raids";
 
 describe("레이드 보상 표", () => {
@@ -18,6 +18,34 @@ describe("레이드 보상 표", () => {
   it("종막은 모르는 것이 아니라 0이다", () => {
     expect(raidReward("종막:최후의 날", "하드")?.clearGold).toBe(0);
     expect(raidReward("없는 레이드", "하드")).toBeNull();
+  });
+});
+
+describe("귀속 골드", () => {
+  it("파티는 난이도마다 귀속 몫이 다르다", () => {
+    expect(goldFor("벨가르딘", "나이트메어", "full", false)).toEqual({ total: 75000, bound: 0 });
+    expect(goldFor("세르카", "하드", "full", false)).toEqual({ total: 42000, bound: 31500 });
+  });
+
+  it("지정하지 않은 캐릭터와 혼자 도는 칸은 전부 귀속이다", () => {
+    expect(goldFor("벨가르딘", "마스터", "bound", false)).toEqual({ total: 62000, bound: 62000 });
+    expect(goldFor("벨가르딘", "마스터", "full", true)).toEqual({ total: 62000, bound: 62000 });
+    // 동료 모드에 없는 난이도다
+    expect(goldFor("벨가르딘", "나이트메어", "full", true).bound).toBe(0);
+  });
+
+  it("못 받는 캐릭터는 0이고 모르는 레이드는 null이다", () => {
+    expect(goldFor("벨가르딘", "마스터", "none", false)).toEqual({ total: 0, bound: 0 });
+    expect(goldFor("없는 레이드", "하드", "full", false).total).toBeNull();
+  });
+
+  it("귀속은 합계를 넘지 않는다", () => {
+    for (const raid of RAID_PRESETS) {
+      for (const difficulty of raid.difficulties) {
+        const { total, bound } = goldFor(raid.name, difficulty, "full", false);
+        expect(bound).toBeLessThanOrEqual(total ?? 0);
+      }
+    }
   });
 });
 

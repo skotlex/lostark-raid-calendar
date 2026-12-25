@@ -15,7 +15,7 @@ interface Named extends OrderableRow {
 }
 
 function row(name: string, baseGold: number | null, over: Partial<Named> = {}): Named {
-  return { name, baseGold, dayOfWeek: 3, startTime: "20:00", order: null, ...over };
+  return { name, baseGold, baseBound: 0, dayOfWeek: 3, startTime: "20:00", order: null, ...over };
 }
 
 function sorted(rows: Named[]): string[] {
@@ -50,6 +50,12 @@ describe("숙제 순서", () => {
         row("수", 50000, { dayOfWeek: 3 }),
       ]),
     ).toEqual(["수", "화", "미정"]);
+  });
+
+  it("합계가 같으면 귀속이 적은 쪽이 먼저다", () => {
+    expect(
+      sorted([row("지평", 50000, { baseBound: 50000 }), row("세르카", 50000, { baseBound: 25000 })]),
+    ).toEqual(["세르카", "지평"]);
   });
 
   it("보상을 모르는 레이드는 아는 것들 뒤에 선다", () => {
