@@ -3,11 +3,10 @@
 import { useActionState } from "react";
 
 import type { BoardSlotView } from "@/lib/board";
-import { difficultyTone } from "@/lib/raids";
 import { isUndecided } from "@/lib/week";
 
 import { type CellState, keepRosterAction } from "./actions";
-import { CutBadges } from "./CutBadges";
+import { CutBadges, DifficultyBadge } from "./CutBadges";
 import { PinIcon } from "./icons";
 
 const IDLE: CellState = { status: "idle", message: "" };
@@ -47,11 +46,7 @@ export function SlotHeader({
         */}
         <span className="flex items-center gap-x-2">
           <h3 className="font-semibold">{slot.raidName}</h3>
-          {slot.difficulty && (
-            <span className="slot-badge" data-diff={difficultyTone(slot.difficulty)}>
-              {slot.difficulty}
-            </span>
-          )}
+          <DifficultyBadge difficulty={slot.difficulty} entry={slot.entryCut.minCombatPower} />
         </span>
 
         {/* 미정 칸에는 시각이 없다. 채워 넣은 값을 보여주면 약속처럼 읽힌다. */}

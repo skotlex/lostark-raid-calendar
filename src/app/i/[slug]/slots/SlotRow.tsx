@@ -3,13 +3,13 @@
 import { useActionState, useState } from "react";
 
 import { raidEntryCut } from "@/lib/raidRewards";
-import { difficultyTone, raidLabel } from "@/lib/raids";
+import { raidLabel } from "@/lib/raids";
 import type { SlotView } from "@/lib/slots";
 import { dayName, isUndecided } from "@/lib/week";
 
 import { type SlotState, archiveSlotAction } from "./actions";
 import { ConfirmButton } from "../ConfirmButton";
-import { CutBadges } from "../CutBadges";
+import { CutBadges, DifficultyBadge } from "../CutBadges";
 import { SlotForm } from "./SlotForm";
 
 const IDLE: SlotState = { status: "idle", message: "" };
@@ -20,6 +20,8 @@ const NO_VALUE = "-";
 export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
   const [editing, setEditing] = useState(false);
   const [archiveState, archive, archiving] = useActionState(archiveSlotAction, IDLE);
+
+  const entry = raidEntryCut(slot.raidName, slot.difficulty).minCombatPower;
 
   if (editing) {
     return (
@@ -49,11 +51,7 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
       */}
       <span className="flex items-center gap-x-2">
         <span className="font-medium">{slot.raidName}</span>
-        {slot.difficulty && (
-          <span className="slot-badge" data-diff={difficultyTone(slot.difficulty)}>
-            {slot.difficulty}
-          </span>
-        )}
+        <DifficultyBadge difficulty={slot.difficulty} entry={entry} />
       </span>
       {slot.partySize === 4 && (
         <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">4인</span>
@@ -65,7 +63,7 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
       )}
       {/* 편성표에 걸리는 뱃지와 같다. 저장한 값을 확인하러 편성표로 가지 않는다. */}
       <CutBadges
-        entry={raidEntryCut(slot.raidName, slot.difficulty).minCombatPower}
+        entry={entry}
         dps={slot.dpsScoreCut}
         sup={slot.supScoreCut}
       />
