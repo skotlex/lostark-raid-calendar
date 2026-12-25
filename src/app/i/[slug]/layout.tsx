@@ -16,7 +16,6 @@ import {
   ScheduleIcon,
 } from "./icons";
 import { MainScroll } from "./MainScroll";
-import { QuickMenu } from "./QuickMenu";
 import { SpecViewProvider } from "./SpecViewContext";
 import { SPEC_VIEW_COOKIE, toSpecView } from "./specView";
 import { TabLink } from "./lastDay";
@@ -142,9 +141,6 @@ export default async function InstanceLayout({ children, params }: LayoutProps<"
       <MainScroll>
         <SpecViewProvider value={specView}>{children}</SpecViewProvider>
       </MainScroll>
-
-      {/* 어느 화면에서든 같은 자리에 선다. 편성과 상관없이 레이드 중에 꺼내 쓰는 도구다. */}
-      <QuickMenu />
     </div>
   );
 }
