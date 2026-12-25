@@ -68,16 +68,23 @@ export interface ClassInfo {
 const 공증: Synergy = { kind: "공증", label: "공증 6%", value: "6%" };
 const 받피증: Synergy = { kind: "받피증", label: "받피증 6%", value: "6%" };
 const 방깍: Synergy = { kind: "방깍", label: "방깎 12%", value: "12%" };
-const 치적: Synergy = { kind: "치적", label: "치적 10%", value: "10%" };
+const 치적: Synergy = { kind: "치적", label: "치적 9%", value: "9%" };
 const 치피증: Synergy = { kind: "치피증", label: "치피증 8%", value: "8%" };
-const 백헤드: Synergy = { kind: "백헤드", label: "백/헤드 9%", value: "9%" };
+/**
+ * 약점 노출. 워로드와 블레이드가 같은 문구를 쓴다(2부에서 4%+5% → 5%+2%).
+ * 파티 전체가 받는 몫과 백/헤드만 받는 몫이 갈려 있어 합치지 않는다(armory.ts).
+ */
+const 약점노출: Synergy[] = [
+  { kind: "받피증", label: "받피증 5%", value: "5%" },
+  { kind: "백헤드", label: "백/헤드 2%", value: "2%" },
+];
 const 서폿버프: Synergy = { kind: "서폿", label: "딜러공 + 서폿공15% × 6%", value: "" };
 
 /**
- * 로스트아크 전 클래스 30개.
+ * 로스트아크 전 클래스 31개.
  *
- * 시트의 `시너지 표`에 있던 29개에 차원술사를 더했다. 목록은 인벤 직업별 아크그리드
- * 글 30개(`arkGridCores.ts` 참조)와 일치한다.
+ * 시트의 `시너지 표`에 있던 29개에 차원술사와 트레이서를 더했다. 목록은
+ * `arkGridCores.ts`와 일치한다. 수치는 2부(2026-12-23) 기준이다.
  *
  * 클래스명은 로아 OpenAPI의 `CharacterClassName`과 정확히 일치해야 한다.
  */
@@ -89,7 +96,6 @@ export const CLASS_TABLE: Record<string, ClassInfo> = {
   // 받는 피해 증가
   버서커: { role: "DPS", synergies: [받피증] },
   인파이터: { role: "DPS", synergies: [받피증] },
-  호크아이: { role: "DPS", synergies: [받피증] },
   소서리스: { role: "DPS", synergies: [받피증] },
   데모닉: { role: "DPS", synergies: [받피증] },
   슬레이어: { role: "DPS", synergies: [받피증] },
@@ -105,18 +111,9 @@ export const CLASS_TABLE: Record<string, ClassInfo> = {
   환수사: { role: "DPS", synergies: [방깍] },
   차원술사: { role: "DPS", synergies: [방깍] },
 
-  // 백어택 / 헤드어택 피해 증가
-  블레이드: { role: "DPS", synergies: [백헤드] },
-  // 워로드만 여러 종류를 함께 준다. 파이어 불릿 / 약점 노출이 파티 전체 받피증 4%에
-  // 백/헤드 추가 5%를 얹는데, 받는 사람이 달라 합치지 않고 따로 적는다(armory.ts).
-  워로드: {
-    role: "DPS",
-    synergies: [
-      { kind: "받피증", label: "받피증 4%", value: "4%" },
-      { kind: "백헤드", label: "백/헤드 5%", value: "5%" },
-      방깍,
-    ],
-  },
+  // 약점 노출 — 받는 피해 + 백/헤드 추가
+  블레이드: { role: "DPS", synergies: 약점노출 },
+  워로드: { role: "DPS", synergies: [...약점노출, 방깍] },
 
   // 치명타 적중률
   배틀마스터: { role: "DPS", synergies: [치적] },
@@ -128,6 +125,8 @@ export const CLASS_TABLE: Record<string, ClassInfo> = {
 
   // 치명타 피해 증가
   창술사: { role: "DPS", synergies: [치피증] },
+  호크아이: { role: "DPS", synergies: [치피증] }, // 아토믹 애로우 / 약점 공략
+  트레이서: { role: "DPS", synergies: [치피증] }, // 블리츠 샷 · 퓨실레이드 · 레조넌스 볼트 / 약점 공략
 
   // 서포터
   바드: { role: "SUPPORT", synergies: [서폿버프] },
@@ -157,10 +156,8 @@ export const ROLE_VARIABLE_CLASSES = ["바드", "도화가", "발키리", "홀�
 /**
  * 직업 각인 → 역할.
  *
- * **각인이 가장 안정적인 신호다.** 진화 세팅은 솔플하려고 잠시 딜로 바꿔두는 일이
- * 흔한데(각인은 폿인 채로), 각인은 그 캐릭터가 무엇으로 레이드를 가는지를 나타낸다.
- *
- * 역할이 갈리는 네 직업을 모두 담았다. 표에 없는 각인이면 진화 노드로 떨어진다.
+ * 각인은 그 캐릭터가 무엇으로 레이드를 가는지를 나타낸다. 역할이 갈리는 네 직업을
+ * 모두 담았다.
  */
 const ENGRAVING_ROLE: Record<string, Role> = {
   // 도화가
@@ -178,24 +175,16 @@ const ENGRAVING_ROLE: Record<string, Role> = {
 };
 
 /**
- * 서폿 세팅을 가리키는 아크패시브 진화 노드.
- *
- * 서폿은 진화 2티어 `축복의 여신`, 3티어 `정열의 춤사위`를 찍는다.
- * 딜 세팅은 같은 자리에 `끝없는 마나`, `무한한 마력` 같은 딜 노드를 찍는다.
- *
- * **각인보다 약한 근거다.** 솔플용으로 바꿔둔 캐릭터를 딜로 잘못 읽는다.
- * 각인을 모르는 직업에서만 쓴다.
- */
-const SUPPORT_NODES = ["축복의 여신", "정열의 춤사위"];
-
-/**
  * 딜/서폿을 판정한다.
  *
  * 판정 순서:
  *   1. 역할이 갈리지 않는 직업이면 클래스로 끝
  *   2. 직업 각인이 표에 있으면 그것으로 (가장 안정적)
- *   3. 아크패시브 진화 노드로 (솔플 세팅에 속을 수 있다)
+ *   3. 습득한 깨달음 패시브 중에 그 각인이 있으면 그것으로
  *   4. 아무 정보도 없으면 클래스 기본값
+ *
+ * 예전 3번은 진화 노드(축복의 여신 · 정열의 춤사위)였다. 2부에서 진화 패시브가 통째로
+ * 없어져 뺐다. 남겨 두면 늘 "없음"이라 서폿이 전부 딜러로 떨어진다.
  */
 export function resolveRole(
   className: string | null | undefined,
@@ -207,8 +196,9 @@ export function resolveRole(
   const byEngraving = classEngraving ? ENGRAVING_ROLE[classEngraving] : undefined;
   if (byEngraving) return byEngraving;
 
-  if (arkPassiveNodeNames.length > 0) {
-    return arkPassiveNodeNames.some((n) => SUPPORT_NODES.includes(n)) ? "SUPPORT" : "DPS";
+  for (const name of arkPassiveNodeNames) {
+    const role = ENGRAVING_ROLE[name];
+    if (role) return role;
   }
   return inferRole(className);
 }

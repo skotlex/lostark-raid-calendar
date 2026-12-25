@@ -343,6 +343,88 @@ describe("pickClassEngraving (아크그리드가 없을 때의 대비책)", () =
   });
 });
 
+/**
+ * 2부(2026-12-23) 응답. 실제 트레이서 캐릭터에서 줄였다. 필드명과 형태는 그대로다.
+ */
+describe("2부 응답 구조", () => {
+  const box = (text: string) =>
+    JSON.stringify({ Element_002: { type: "MultiTextBox", value: text } });
+  const tracer: ArmoryResponse = {
+    ...SAMPLE,
+    ArmoryProfile: { ...SAMPLE.ArmoryProfile!, CharacterClassName: "트레이서" },
+    ArmoryEngraving: {
+      Effects: [
+        { Name: "원한", Grade: "유물", Level: 4, EnhanceLevel: 0, Description: "설명" },
+        { Name: "아드레날린", Grade: "유물", Level: 4, EnhanceLevel: 7, Description: "설명" },
+      ],
+    },
+    ArkPassive: {
+      Title: "셀레스티얼 보우",
+      Styles: [
+        { Name: "셀레스티얼 보우", Icon: null, IsLearned: true, Tooltip: box("피해량이 증가한다.") },
+        { Name: "안 배운 것", Icon: null, IsLearned: false },
+      ],
+    },
+    ArkGrid: null,
+  };
+
+  it("아크그리드가 없어도 아크패시브 제목에서 직업 각인을 읽는다", () => {
+    expect(toCharacterSpec(tracer)?.classEngraving).toBe("셀레스티얼 보우");
+  });
+
+  it("전투 각인은 Effects에서 온다", () => {
+    expect(summarizeEngravings(toCharacterSpec(tracer)?.engravings)).toBe("원한 4 · 아드레날린 4");
+  });
+
+  it("습득한 패시브만 담는다. 티어와 레벨은 모른다", () => {
+    expect(normalizeArkPassive(tracer.ArkPassive)).toEqual({
+      nodes: [{ category: "깨달음", tier: null, name: "셀레스티얼 보우", level: null }],
+      points: {},
+    });
+  });
+
+  it("서포터 패시브의 시너지를 읽는다", () => {
+    // 도화가 낙인 강화
+    const raw = {
+      Title: "만개",
+      Styles: [
+        {
+          Name: "낙인 강화",
+          Icon: null,
+          IsLearned: true,
+          Tooltip: box("적들에게 '먹물 낙인'을 찍어 7.0초간 적이 받는 피해가 10.0% 증가한다.||"),
+        },
+      ],
+    };
+    expect(normalizeArkPassiveSynergies(raw)).toEqual([
+      { kind: "받피증", value: "10%", source: "깨달음 · 낙인 강화" },
+    ]);
+  });
+
+  it("트레이서와 이름이 바뀐 호크아이 코어의 단계를 안다", () => {
+    const grid = (names: string[]) =>
+      summarizeArkGrid(
+        normalizeArkGrid({
+          Slots: names.map((n, i) => ({
+            Index: i,
+            Icon: null,
+            Name: `질서의 해 코어 : ${n}`,
+            Point: 17,
+            Grade: "유물",
+            Gems: [],
+          })),
+          Effects: [],
+        }),
+      );
+    expect(grid(["신궁", "헤비 보우스트링", "최후의 한 발"])).toBe("질서 111");
+    expect(grid(["포톤 리피터", "애프터버너 - 알파", "캐스케이드"])).toBe("질서 222");
+    expect(grid(["무명의 사수", "절제된 움직임", "모멘텀 슈터"])).toBe("질서 333");
+    expect(grid(["ATB-82 오비탈 스트라이크", "HSU-21 실버 레인", "HSU-95 정밀 조준경"])).toBe(
+      "질서 222",
+    );
+  });
+});
+
 describe("트라이포드 시너지", () => {
   /** 실제 응답에서 그대로 가져온 문구다. 게임 개편으로 바뀌면 여기부터 깨진다. */
   const tripod = (name: string, tooltip: string, selected = true) => ({
@@ -368,6 +450,25 @@ describe("트라이포드 시너지", () => {
     ];
     expect(normalizeSkillSynergies(skills)).toEqual([
       { kind: "치적", value: "10%", source: "AT02 유탄 · 급소 노출" },
+    ]);
+  });
+
+  it("공증 — '6.0% 만큼 증가'도 읽는다", () => {
+    // 기공사 투지 강화. "만큼"을 못 건너뛰어 기공사 전원에게 거짓 경고가 섰다.
+    const skills = [
+      {
+        Name: "순보",
+        Level: 7,
+        Tripods: [
+          tripod(
+            "투지 강화",
+            "스킬 사용 시 자신 및 24.0m 범위 안에 있는 파티원의 공격력이 18.0 초 동안 6.0% 만큼 증가한다.",
+          ),
+        ],
+      },
+    ];
+    expect(normalizeSkillSynergies(skills)).toEqual([
+      { kind: "공증", value: "6%", source: "순보 · 투지 강화" },
     ]);
   });
 

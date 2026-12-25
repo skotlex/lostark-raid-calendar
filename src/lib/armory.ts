@@ -13,6 +13,7 @@ import type {
   ArkGrid,
   ArkPassive,
   ArkPassiveEffect,
+  ArkPassiveStyle,
   ArmoryEngraving,
   ArmoryProfile,
   ArmoryResponse,
@@ -68,7 +69,8 @@ export interface EngravingData {
 export function normalizeEngravings(
   raw: ArmoryEngraving | null | undefined,
 ): EngravingData | null {
-  const effects: ArkPassiveEffect[] | null | undefined = raw?.ArkPassiveEffects;
+  // 2부부터 `Effects`, 그 전에는 `ArkPassiveEffects`였다.
+  const effects: ArkPassiveEffect[] | null | undefined = raw?.Effects ?? raw?.ArkPassiveEffects;
   if (!effects || effects.length === 0) return null;
 
   return {
@@ -93,16 +95,18 @@ export function summarizeEngravings(data: EngravingData | null | undefined): str
 // --- 아크패시브 (직업 각인이 여기 있다) --------------------------------------
 
 export interface ArkPassiveNodeEntry {
-  /** "진화" | "깨달음" | "도약" */
+  /** "깨달음". 2부 전 데이터에는 "진화" · "도약"도 있다 */
   category: string;
-  tier: number;
+  /** 2부부터는 오지 않아 null */
+  tier: number | null;
   name: string;
-  level: number;
+  /** 2부부터는 오지 않아 null */
+  level: number | null;
 }
 
 export interface ArkPassiveData {
   nodes: ArkPassiveNodeEntry[];
-  /** 진화/깨달음/도약 누적 포인트 */
+  /** 진화/깨달음/도약 누적 포인트. 2부부터는 비어 있다 */
   points: Record<string, number>;
 }
 
@@ -121,6 +125,19 @@ export function parseArkPassiveNode(description: string | null): ArkPassiveNodeE
 }
 
 export function normalizeArkPassive(raw: ArkPassive | null | undefined): ArkPassiveData | null {
+  const learned = learnedStyles(raw);
+  if (learned.length > 0) {
+    return {
+      nodes: learned.map((s) => ({
+        category: "깨달음",
+        tier: null,
+        name: s.Name,
+        level: null,
+      })),
+      points: {},
+    };
+  }
+
   const effects = raw?.Effects;
   if (!effects || effects.length === 0) return null;
 
@@ -134,6 +151,11 @@ export function normalizeArkPassive(raw: ArkPassive | null | undefined): ArkPass
   }
 
   return { nodes, points };
+}
+
+/** 2부 응답의 패시브 중 실제로 습득한 것 */
+function learnedStyles(raw: ArkPassive | null | undefined): ArkPassiveStyle[] {
+  return (raw?.Styles ?? []).filter((s) => s.IsLearned);
 }
 
 /** 깨달음 노드 이름들. 직업 각인은 이 중 하나다. */
@@ -170,7 +192,7 @@ export interface ArkGridData {
    *
    * 아크그리드 코어는 직업 각인 전용이라 발동 조건 문구가
    * `"수라의 길 전용아크 패시브 4티어 무아지경 활성화 필요"`처럼 시작한다.
-   * **API가 직업 각인을 알려주는 유일한 지점이다.**
+   * 2부부터는 `ArkPassive.Title`이 먼저이고 이쪽은 대비책이다.
    */
   classEngraving: string | null;
 }
@@ -300,6 +322,12 @@ export interface CharacterSpec {
   arkPassiveSynergies: SkillSynergy[];
 }
 
+/** 아크패시브 제목에서 읽는 직업 각인. 빈 글자는 없는 것으로 친다. */
+function readTitleEngraving(raw: ArkPassive | null | undefined): string | null {
+  const title = stripTags(raw?.Title);
+  return title ? baseName(title) : null;
+}
+
 /**
  * armory 응답에서 Character 레코드에 넣을 값만 뽑는다.
  *
@@ -330,9 +358,9 @@ export function toCharacterSpec(armory: ArmoryResponse | null | undefined): Char
     combatPower: parseNumeric(profile.CombatPower),
     serverName: profile.ServerName ?? null,
     imageUrl: profile.CharacterImage ?? null,
-    // 아크그리드 코어의 발동 조건이 직업 각인을 그대로 알려준다.
-    // 아크그리드를 아직 안 낀 캐릭터는 null이고, characters.ts가 이름표로 보완한다.
-    classEngraving: arkGrid?.classEngraving ?? null,
+    // 2부부터 아크패시브 제목이 곧 직업 각인이라 아크그리드를 안 낀 캐릭터도 답이 나온다.
+    // 비어 있으면 코어의 발동 조건으로, 그것도 없으면 characters.ts가 이름표로 보완한다.
+    classEngraving: readTitleEngraving(armory?.ArkPassive) ?? arkGrid?.classEngraving ?? null,
     arkPassive,
     engravings: normalizeEngravings(armory?.ArmoryEngraving),
     arkGrid,
@@ -442,7 +470,8 @@ const SYNERGY_RULES: { kind: string; re: RegExp; also?: string }[] = [
   { kind: "받피증", re: /파티원[^,]{0,15}?주는 피해[가를].{0,40}?([\d.]+)%\s*증가/ },
   { kind: "받피증", re: /적(?:들)?(?:이|은|에게)[^,]{0,15}?받는 피해[가를].{0,40}?([\d.]+)%\s*증가/ },
 
-  { kind: "공증", re: /파티원[^,]{0,20}?공격력이.{0,40}?([\d.]+)%\s*증가/ },
+  // 기공사 투지 강화는 "공격력이 18.0초 동안 6.0% 만큼 증가한다"로 적는다(실측).
+  { kind: "공증", re: /파티원[^,]{0,20}?공격력이.{0,40}?([\d.]+)%\s*(?:만큼\s*)?증가/ },
   // 마나와 공이속은 딜 시너지가 아니라 유틸이다. 골라 찍는 트라이포드라 클래스 표에
   // 답이 없고, 찍고 온 사람만 여기서 잡힌다(서머너 슈르디 소환 / 마나 회복).
   { kind: "마나", re: /파티원[^,]{0,20}?마나[^,]{0,20}?([\d.]+)%\s*증가/ },
@@ -567,6 +596,13 @@ function readNodeText(tooltip: string | undefined): string {
 export function normalizeArkPassiveSynergies(
   raw: ArkPassive | null | undefined,
 ): SkillSynergy[] {
+  const learned = learnedStyles(raw);
+  if (learned.length > 0) {
+    return collectSynergies(
+      learned.map((s) => ({ text: readNodeText(s.Tooltip), source: `깨달음 · ${s.Name}` })),
+    );
+  }
+
   return collectSynergies(
     (raw?.Effects ?? []).map((node) => {
       const parsed = parseArkPassiveNode(node.Description);

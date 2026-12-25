@@ -85,15 +85,15 @@ if (!spec) {
   console.log(`아크그리드 요약: ${summarizeArkGrid(spec.arkGrid) ?? "-"}`);
 }
 
-console.log("\n=== 2. 아크패시브 (직업 각인은 깨달음 1티어) ===");
+console.log("\n=== 2. 아크패시브 (직업 각인은 Title) ===");
 const arkPassive = normalizeArkPassive(armory.ArkPassive);
 if (!arkPassive) {
   console.log("  (없음)");
 } else {
   console.log(`  포인트: ${JSON.stringify(arkPassive.points)}`);
   for (const n of arkPassive.nodes) {
-    // 직업 각인은 티어로 가릴 수 없다. 아크그리드 코어 조건에서 읽는다(1번 항목).
-    console.log(`  ${n.category} ${n.tier}티어 ${n.name} Lv.${n.level}`);
+    // 2부부터 티어와 레벨이 오지 않는다. 직업 각인은 1번 항목에 있다.
+    console.log(`  ${n.category} ${n.name}`);
   }
 }
 

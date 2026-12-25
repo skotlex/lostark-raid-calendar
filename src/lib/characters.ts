@@ -217,12 +217,12 @@ async function resolveMemberId(
 }
 
 /**
- * 직업 각인은 아크그리드 코어의 발동 조건에서 나온다.
- * 아크그리드를 아직 끼지 않은 캐릭터만 이름표로 보완한다.
+ * 직업 각인은 아크패시브 제목이나 아크그리드 코어의 발동 조건에서 나온다(armory.ts).
+ * 둘 다 비었을 때만 이름표로 보완한다.
  */
 function specRole(spec: CharacterSpec) {
   // 딜 발키리·딜 바드는 클래스만으로 가릴 수 없다.
-  // 직업 각인이 가장 안정적이고, 모르면 진화 노드로 떨어진다.
+  // 직업 각인을 보고, 모르면 습득한 깨달음 패시브에서 찾는다.
   return resolveRole(
     spec.className,
     (spec.arkPassive?.nodes ?? []).map((n) => n.name),

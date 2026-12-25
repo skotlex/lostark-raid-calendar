@@ -220,10 +220,11 @@ export interface ArmoryProfile {
 
 /**
  * **전투 각인** (원한, 예리한 둔기 …). 직업 각인이 아니다.
- * 직업 각인은 `ArkPassive.Effects`의 깨달음 1티어에 있다.
+ * 직업 각인은 `ArkPassive.Title`에 있다.
  *
- * 현재 로아는 아크패시브 각인 체계라 `Engravings`와 `Effects`는 null로 오고
- * 실제 내용은 `ArkPassiveEffects`에 담긴다. 이름이 헷갈리지만 API가 그렇다.
+ * **2부(2026-12-23)에 자리가 바뀌었다.** 예전에는 `ArkPassiveEffects`에 담겼는데
+ * 지금은 `Effects` 하나만 온다. 항목 모양은 거의 같고 `AbilityStoneLevel`이 빠지고
+ * `EnhanceLevel`이 생겼다.
  */
 export interface ArkPassiveEffect {
   Name: string;
@@ -232,15 +233,19 @@ export interface ArkPassiveEffect {
   /** 각인 레벨 1~4 */
   Level: number | null;
   /** 어빌리티 스톤으로 올린 레벨. 스톤 각인이 아니면 null */
-  AbilityStoneLevel: number | null;
+  AbilityStoneLevel?: number | null;
+  /** 2부부터 온다. 뜻을 확인하지 못해 쓰지 않는다 */
+  EnhanceLevel?: number | null;
   /** 색상 태그가 섞인 HTML 문자열 */
   Description: string | null;
 }
 
 export interface ArmoryEngraving {
-  Engravings: unknown;
-  Effects: unknown;
-  ArkPassiveEffects: ArkPassiveEffect[] | null;
+  Engravings?: unknown;
+  /** 전투 각인. 2부부터 여기다 */
+  Effects?: ArkPassiveEffect[] | null;
+  /** 2부 전의 자리 */
+  ArkPassiveEffects?: ArkPassiveEffect[] | null;
 }
 
 /** 아크그리드 코어에 박힌 젬 */
@@ -279,10 +284,7 @@ export interface ArkGrid {
 }
 
 /**
- * 아크패시브 노드 하나.
- *
- * **직업 각인이 여기 있다.** `깨달음` 1티어 항목이 직업 각인이다.
- * (브레이커라면 "수라의 길" 또는 "일격필살")
+ * 아크패시브 노드 하나. **2부 전의 모양이다.** 지금은 `ArkPassiveStyle`이 온다.
  *
  * `Description`은 태그가 섞인 고정 형식이다:
  *   `<FONT ...>깨달음</FONT> 1티어 <FONT ...>수라의 길 Lv.1</FONT>`
@@ -306,11 +308,29 @@ export interface ArkPassivePoint {
   Tooltip?: string;
 }
 
+/**
+ * 2부부터 오는 깨달음 패시브 하나. 진화·도약은 게임에서 없어졌다.
+ *
+ * 티어도 레벨도 없고 이름뿐이다. 툴팁은 옛 노드와 같은 형식이다.
+ */
+export interface ArkPassiveStyle {
+  /** "피스메이커 - 핸드건", "낙인 강화" */
+  Name: string;
+  Icon: string | null;
+  IsLearned: boolean;
+  /** 거대한 JSON 문자열. 저장하지 않는다 */
+  Tooltip?: string;
+}
+
 export interface ArkPassive {
+  /** **직업 각인이다.** "피스메이커". 2부부터 확실히 채워져 온다 */
   Title: string | null;
-  IsArkPassive: boolean;
-  Points: ArkPassivePoint[] | null;
-  Effects: ArkPassiveNode[] | null;
+  /** 2부부터 온다 */
+  Styles?: ArkPassiveStyle[] | null;
+  /** 아래 셋은 2부 전의 모양이다 */
+  IsArkPassive?: boolean;
+  Points?: ArkPassivePoint[] | null;
+  Effects?: ArkPassiveNode[] | null;
 }
 
 /**

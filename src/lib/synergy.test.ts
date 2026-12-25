@@ -2,68 +2,41 @@ import { describe, expect, it } from "vitest";
 
 import { getSynergies, missingSynergy, partySynergies, resolveRole } from "./synergy";
 
-/**
- * 역할 판정 근거는 실제 캐릭터에서 확인했다.
- * 서폿 세팅은 진화 2티어 `축복의 여신`, 3티어 `정열의 춤사위`를 찍는다.
- */
-const SUPPORT_NODES = [
-  "특화",
-  "신속",
-  "축복의 여신",
-  "정열의 춤사위",
-  "선각자",
-  "기원",
-  "마나 용광로",
-];
-const DPS_NODES = [
-  "치명",
-  "신속",
-  "끝없는 마나",
-  "최적화 훈련",
-  "무한한 마력",
-  "회심",
-  "달인",
-];
+/** 만개는 실제 응답에서 옮긴 이름이고, 회귀는 각인 이름만 넣은 가짜 목록이다. */
+const 만개_NODES = ["저물어 가는 달", "만개", "해의 축복", "오누이", "낙인 강화"];
+const 회귀_NODES = ["회귀", "다른 패시브"];
 
 describe("resolveRole", () => {
-  it("서폿 각인이면 진화 세팅과 무관하게 서폿이다", () => {
-    // 솔플하려고 진화만 딜로 바꿔둔 폿 도화가가 실제로 있다(동네콩).
-    // 각인이 폿이면 레이드는 폿으로 간다.
-    expect(resolveRole("도화가", DPS_NODES, "만개")).toBe("SUPPORT");
-    expect(resolveRole("바드", DPS_NODES, "절실한 구원")).toBe("SUPPORT");
+  it("직업 각인이 패시브 목록보다 앞선다", () => {
+    expect(resolveRole("도화가", 회귀_NODES, "만개")).toBe("SUPPORT");
+    expect(resolveRole("도화가", 만개_NODES, "회귀")).toBe("DPS");
   });
 
-  it("딜 각인이면 딜러다", () => {
-    expect(resolveRole("도화가", SUPPORT_NODES, "회귀")).toBe("DPS");
-    expect(resolveRole("바드", SUPPORT_NODES, "진실된 용맹")).toBe("DPS");
+  it("역할이 갈리는 네 직업을 각인으로 판정한다", () => {
+    expect(resolveRole("바드", [], "절실한 구원")).toBe("SUPPORT");
+    expect(resolveRole("바드", [], "진실된 용맹")).toBe("DPS");
+    expect(resolveRole("발키리", [], "해방자")).toBe("SUPPORT");
+    expect(resolveRole("발키리", [], "빛의 기사")).toBe("DPS");
+    expect(resolveRole("홀리나이트", [], "축복의 오라")).toBe("SUPPORT");
+    expect(resolveRole("홀리나이트", [], "심판자")).toBe("DPS");
   });
 
-  it("발키리·홀리나이트도 각인으로 판정한다", () => {
-    expect(resolveRole("발키리", DPS_NODES, "해방자")).toBe("SUPPORT");
-    expect(resolveRole("발키리", SUPPORT_NODES, "빛의 기사")).toBe("DPS");
-    expect(resolveRole("홀리나이트", DPS_NODES, "축복의 오라")).toBe("SUPPORT");
-    expect(resolveRole("홀리나이트", SUPPORT_NODES, "심판자")).toBe("DPS");
+  it("각인을 모르면 습득한 패시브에서 찾는다", () => {
+    expect(resolveRole("도화가", 만개_NODES)).toBe("SUPPORT");
+    expect(resolveRole("도화가", 회귀_NODES, "알 수 없는 각인")).toBe("DPS");
   });
 
-  it("표에 없는 각인이면 진화 노드로 떨어진다", () => {
-    expect(resolveRole("발키리", SUPPORT_NODES, "알 수 없는 각인")).toBe("SUPPORT");
-    expect(resolveRole("발키리", DPS_NODES, "알 수 없는 각인")).toBe("DPS");
-  });
-
-  it("각인이 없으면 진화 노드로 떨어진다", () => {
-    expect(resolveRole("도화가", SUPPORT_NODES)).toBe("SUPPORT");
-    expect(resolveRole("도화가", DPS_NODES)).toBe("DPS");
+  it("패시브에서도 못 찾으면 클래스 기본값이다 (서폿이 딜러로 떨어지지 않는다)", () => {
+    // 2부에서 진화 노드가 없어졌다. 없다는 것을 딜 세팅으로 읽으면 안 된다.
+    expect(resolveRole("바드", ["모르는 패시브"])).toBe("SUPPORT");
+    expect(resolveRole("바드", [])).toBe("SUPPORT");
+    expect(resolveRole(null, [])).toBe("DPS");
   });
 
   it("역할이 갈리지 않는 직업은 노드·각인과 무관하게 클래스로 정한다", () => {
-    expect(resolveRole("버서커", SUPPORT_NODES, "만개")).toBe("DPS");
-    expect(resolveRole("소서리스", DPS_NODES)).toBe("DPS");
-  });
-
-  it("아무 정보도 없으면 클래스 기본값으로 떨어진다", () => {
-    expect(resolveRole("바드", [])).toBe("SUPPORT");
-    expect(resolveRole("버서커", [])).toBe("DPS");
-    expect(resolveRole(null, [])).toBe("DPS");
+    expect(resolveRole("버서커", 만개_NODES, "만개")).toBe("DPS");
+    expect(resolveRole("소서리스", [])).toBe("DPS");
+    expect(resolveRole("트레이서", [], "셀레스티얼 보우")).toBe("DPS");
   });
 });
 
@@ -112,7 +85,7 @@ describe("partySynergies", () => {
 
   it("워로드는 파티 전체 받피증과 백헤드를 따로 준다", () => {
     const result = partySynergies([{ className: "워로드", role: "DPS" }]);
-    expect(result.map((s) => `${s.kind} ${s.value}`)).toEqual(["받피증 4%", "방깍 12%", "백헤드 5%"]);
+    expect(result.map((s) => `${s.kind} ${s.value}`)).toEqual(["받피증 5%", "방깍 12%", "백헤드 2%"]);
   });
 });
 
@@ -156,7 +129,7 @@ describe("시너지 트라이포드 누락 경고", () => {
   });
 
   it("찍었으면 경고하지 않는다", () => {
-    expect(missingSynergy("건슬링어", "DPS", [{ kind: "치적", value: "10%" }])).toBe(false);
+    expect(missingSynergy("건슬링어", "DPS", [{ kind: "치적", value: "9%" }])).toBe(false);
   });
 
   it("서폿은 딜 시너지가 없어도 경고하지 않는다", () => {
@@ -167,17 +140,17 @@ describe("시너지 트라이포드 누락 경고", () => {
 describe("겹친 시너지 수치", () => {
   it("같은 종류가 둘이면 수치를 더한다", () => {
     const result = partySynergies([
-      { className: "데빌헌터", role: "DPS" }, // 치적 10%
-      { className: "건슬링어", role: "DPS" }, // 치적 10%
+      { className: "데빌헌터", role: "DPS" }, // 치적 9%
+      { className: "건슬링어", role: "DPS" }, // 치적 9%
     ]);
     const crit = result.find((s) => s.kind === "치적");
-    expect(crit?.value).toBe("20%");
+    expect(crit?.value).toBe("18%");
     expect(crit?.count).toBe(2);
   });
 
   it("하나뿐이면 그대로 둔다", () => {
     const result = partySynergies([{ className: "데빌헌터", role: "DPS" }]);
-    expect(result.find((s) => s.kind === "치적")?.value).toBe("10%");
+    expect(result.find((s) => s.kind === "치적")?.value).toBe("9%");
   });
 
   it("수치가 없는 서폿 버프는 더하지 않는다", () => {
@@ -196,7 +169,7 @@ describe("시너지 중첩 규칙", () => {
       { className: "데빌헌터", classEngraving: "핸드거너", role: "DPS" },
     ]);
     const crit = result.find((s) => s.kind === "치적");
-    expect(crit?.value).toBe("10%");
+    expect(crit?.value).toBe("9%");
     expect(crit?.count).toBe(1);
   });
 
@@ -206,7 +179,7 @@ describe("시너지 중첩 규칙", () => {
       { className: "데빌헌터", classEngraving: "피스메이커", role: "DPS" },
     ]);
     const crit = result.find((s) => s.kind === "치적");
-    expect(crit?.value).toBe("20%");
+    expect(crit?.value).toBe("18%");
     expect(crit?.count).toBe(2);
   });
 
@@ -215,6 +188,6 @@ describe("시너지 중첩 규칙", () => {
       { className: "데빌헌터", classEngraving: "핸드거너", role: "DPS" },
       { className: "건슬링어", classEngraving: "피스메이커", role: "DPS" },
     ]);
-    expect(result.find((s) => s.kind === "치적")?.value).toBe("20%");
+    expect(result.find((s) => s.kind === "치적")?.value).toBe("18%");
   });
 });

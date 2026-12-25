@@ -72,6 +72,7 @@ const HEAD_TOP: Record<string, number> = {
   호크아이: BODY.남성헌터,
   스카우터: BODY.남성헌터,
   건슬링어: BODY.여성헌터, // 실측
+  트레이서: BODY.여성헌터, // 실측 0.134
 
   // 마법사
   바드: BODY.여성마법사,

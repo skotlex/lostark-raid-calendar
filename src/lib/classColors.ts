@@ -30,6 +30,7 @@ const CLASS_COLORS: Record<string, string> = {
   호크아이: "#3f6b4a",
   스카우터: "#2f6b6b",
   건슬링어: "#6b3f5a",
+  트레이서: "#4a4f7a",
   // 마법사
   바드: "#4a6b7a",
   서머너: "#3f6b3f",

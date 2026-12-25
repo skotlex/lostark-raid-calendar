@@ -148,10 +148,10 @@ model Character {
   serverName     String?
   /// CharacterImage. 편성 칸 배경으로 쓴다. null일 수 있다.
   imageUrl       String?
-  /// 직업 각인. "수라의 길 Lv.1". 아크패시브 깨달음 1티어에서 뽑는다.
+  /// 직업 각인. "수라의 길". 아크패시브 제목에서 읽는다(armory.ts).
   /// 칸에 클래스와 나란히 보여줄 값이라 따로 꺼내 둔다.
   classEngraving String?
-  /// 아크패시브 전체(진화·깨달음·도약 노드와 포인트). 툴팁은 제외한다.
+  /// 습득한 깨달음 패시브. 2부 전 데이터에는 진화·도약과 포인트도 있다. 툴팁은 제외한다.
   arkPassive     Json?
   /// 전투 각인(원한, 예리한 둔기 …). 직업 각인이 아니다.
   engravings     Json?
