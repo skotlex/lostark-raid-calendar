@@ -1,11 +1,16 @@
 "use client";
 
-import { startTransition, useActionState, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { raidEntryCut } from "@/lib/raidRewards";
 import { RAID_PRESETS, difficultiesFor } from "@/lib/raids";
 import {
   SCORE_CUT_SEPARATOR,
+  belowEntryMessage,
+  formatScoreCut,
   formatScoreCutInput,
+  isBelowEntry,
+  parseScoreCut,
   scoreCutCaret,
   scoreCutDigitCount,
 } from "@/lib/scoreCut";
@@ -95,6 +100,14 @@ export function SlotForm({
   const [supScoreCut, setSupScoreCut] = useState(cutText(slot?.supScoreCut));
 
   const difficulties = difficultiesFor(raidName);
+
+  /*
+   * 이 던전의 투력컷. 두 컷은 이보다 낮을 수 없다.
+   *
+   * 난이도를 바꾸면 함께 움직인다. 하드에서 넣어 둔 4,000이 마스터로 옮기는 순간
+   * 미달이 되므로, 칸을 건드리지 않아도 그 자리에서 다시 잰다.
+   */
+  const entry = raidEntryCut(raidName, difficulty).minCombatPower;
 
   /*
    * 미정 칸은 시각을 받지 않는다.
@@ -226,6 +239,7 @@ export function SlotForm({
           name="dpsScoreCut"
           value={dpsScoreCut}
           onChange={setDpsScoreCut}
+          entry={entry}
           tone="dps"
         />
       </Field>
@@ -235,6 +249,7 @@ export function SlotForm({
           name="supScoreCut"
           value={supScoreCut}
           onChange={setSupScoreCut}
+          entry={entry}
           tone="sup"
         />
       </Field>
@@ -256,6 +271,12 @@ export function SlotForm({
           취소
         </button>
       )}
+
+      {/* 제출을 누르기 전에도 왜 안 되는지 보여야 한다. 두 칸이 같은 이유라 한 번만 쓴다. */}
+      {entry !== null &&
+        [dpsScoreCut, supScoreCut].some((cut) => isBelowEntry(parseScoreCut(cut), entry)) && (
+          <span className="text-xs text-danger">{belowEntryMessage(entry)}</span>
+        )}
 
       {/* 성공은 목록에 바로 나타나므로 알리지 않는다. 실패만 말한다. */}
       {state.status === "error" && <span className="text-xs text-danger">{state.message}</span>}
@@ -288,11 +309,14 @@ function ScoreCutInput({
   name,
   value,
   onChange,
+  entry,
   tone,
 }: {
   name: string;
   value: string;
   onChange: (value: string) => void;
+  /** 이 던전의 투력컷. 모르면 null이고 아무 값이나 받는다 */
+  entry: number | null;
   tone: "dps" | "sup";
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -315,6 +339,19 @@ function ScoreCutInput({
     input.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   }, [value]);
+
+  /*
+   * 투력컷 미만이면 저장을 막는다.
+   *
+   * **글자를 치는 것은 막지 않는다.** 6,900을 치려면 6부터 쳐야 해서, 미만인 순간마다
+   * 되돌리면 아무 값도 칠 수 없다. 대신 테두리와 문구로 바로 알리고, 브라우저 검사에
+   * 걸어 제출을 세운다. 서버도 같은 규칙으로 한 번 더 본다(slots.ts).
+   */
+  const error =
+    entry !== null && isBelowEntry(parseScoreCut(value), entry) ? belowEntryMessage(entry) : "";
+  useEffect(() => {
+    ref.current?.setCustomValidity(error);
+  }, [error]);
 
   function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
     const raw = e.target.value;
@@ -353,7 +390,10 @@ function ScoreCutInput({
       value={value}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
-      placeholder="없음"
+      // 비워 두면 게임의 컷이 곧 이 공대의 컷이다. 그 값을 흐리게 보여준다.
+      placeholder={entry === null ? "없음" : formatScoreCut(entry)}
+      title={error || undefined}
+      aria-invalid={error ? true : undefined}
       data-cut={tone}
       className={`w-24 tabular ${CONTROL} score-cut-input`}
     />

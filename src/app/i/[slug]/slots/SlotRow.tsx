@@ -2,13 +2,14 @@
 
 import { useActionState, useState } from "react";
 
+import { raidEntryCut } from "@/lib/raidRewards";
 import { difficultyTone, raidLabel } from "@/lib/raids";
-import { formatScoreCut } from "@/lib/scoreCut";
 import type { SlotView } from "@/lib/slots";
 import { dayName, isUndecided } from "@/lib/week";
 
 import { type SlotState, archiveSlotAction } from "./actions";
 import { ConfirmButton } from "../ConfirmButton";
+import { CutBadges } from "../CutBadges";
 import { SlotForm } from "./SlotForm";
 
 const IDLE: SlotState = { status: "idle", message: "" };
@@ -43,7 +44,7 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
       </span>
       {/*
         편성표 머리글과 같은 뱃지다. 저장한 값이 저기서 어떻게 서는지 여기서 그대로 보인다.
-        이름과 한 덩어리로 묶는 이유는 아래 점수컷과 같다 — 줄이 접힐 때 난이도만
+        이름과 한 덩어리로 묶는 이유는 아래 컷 뱃지와 같다 — 줄이 접힐 때 난이도만
         다음 줄로 떨어지면 어느 레이드의 난이도인지 알 수 없다.
       */}
       <span className="flex items-center gap-x-2">
@@ -62,24 +63,12 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
           전원 고정
         </span>
       )}
-      {/*
-        편성표에 걸리는 뱃지와 같은 모양이다. 저장한 값을 확인하러 편성표로 가지 않는다.
-        묶어 두는 이유도 같다(SlotHeader) — 낱개면 줄이 접힐 때 둘이 갈라선다.
-      */}
-      {(slot.dpsScoreCut !== null || slot.supScoreCut !== null) && (
-        <span className="flex shrink-0 items-center gap-x-3">
-          {slot.dpsScoreCut !== null && (
-            <span className="slot-badge tabular" data-cut="dps">
-              딜러 {formatScoreCut(slot.dpsScoreCut)}
-            </span>
-          )}
-          {slot.supScoreCut !== null && (
-            <span className="slot-badge tabular" data-cut="sup">
-              서폿 {formatScoreCut(slot.supScoreCut)}
-            </span>
-          )}
-        </span>
-      )}
+      {/* 편성표에 걸리는 뱃지와 같다. 저장한 값을 확인하러 편성표로 가지 않는다. */}
+      <CutBadges
+        entry={raidEntryCut(slot.raidName, slot.difficulty).minCombatPower}
+        dps={slot.dpsScoreCut}
+        sup={slot.supScoreCut}
+      />
 
       <div className="ml-auto flex items-center gap-1">
         <button

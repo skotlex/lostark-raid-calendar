@@ -6,7 +6,14 @@ import { logEvent } from "./history";
 import { UNDECIDED, isEditableWeek, isUndecided, liveWeekForDay } from "./week";
 import { DEFAULT_PARTY_SIZE, type PartySize, isPartySize } from "./positions";
 import { prisma } from "./prisma";
-import { MAX_SCORE_CUT, isScoreCut, scoreCutNumber } from "./scoreCut";
+import { raidEntryCut } from "./raidRewards";
+import {
+  MAX_SCORE_CUT,
+  belowEntryMessage,
+  isBelowEntry,
+  isScoreCut,
+  scoreCutNumber,
+} from "./scoreCut";
 import { raidLabel, sizeFor } from "./raids";
 
 /** 고정 요일표의 한 칸. 주차 개념이 없고 영속적이다. */
@@ -149,9 +156,14 @@ function validate(input: SlotInput) {
   }
   // 잘못 친 값을 조용히 0이나 null로 떨어뜨리지 않는다. 컷을 걸어 둔 줄 알고
   // 넘어가면 안내가 없는 것보다 나쁘다.
+  const entry = raidEntryCut(input.raidName, input.difficulty).minCombatPower;
   for (const cut of [input.dpsScoreCut, input.supScoreCut]) {
     if (cut !== undefined && !isScoreCut(cut)) {
       throw new SlotError(`점수컷은 1부터 ${scoreCutNumber(MAX_SCORE_CUT)} 사이의 숫자입니다`);
+    }
+    // 폼이 먼저 막지만 요청은 폼을 거치지 않고도 온다.
+    if (entry !== null && isBelowEntry(cut ?? null, entry)) {
+      throw new SlotError(belowEntryMessage(entry));
     }
   }
 }

@@ -4,10 +4,10 @@ import { useActionState } from "react";
 
 import type { BoardSlotView } from "@/lib/board";
 import { difficultyTone } from "@/lib/raids";
-import { formatScoreCut, scoreCutNumber } from "@/lib/scoreCut";
 import { isUndecided } from "@/lib/week";
 
 import { type CellState, keepRosterAction } from "./actions";
+import { CutBadges } from "./CutBadges";
 import { PinIcon } from "./icons";
 
 const IDLE: CellState = { status: "idle", message: "" };
@@ -42,7 +42,7 @@ export function SlotHeader({
           다르게 두 줄 서 있을 때 뒷글자를 읽어야 갈린다. 색을 입히면 훑는 것만으로
           걸린다. 모르는 난이도는 색 없이 회색으로 선다(raids.ts).
 
-          이름과 한 덩어리로 묶는다. 아래 점수컷과 같은 이유로, 줄이 접힐 때 난이도만
+          이름과 한 덩어리로 묶는다. 아래 컷 뱃지와 같은 이유로, 줄이 접힐 때 난이도만
           떨어져 나가면 어느 레이드의 난이도인지 알 수 없다.
         */}
         <span className="flex items-center gap-x-2">
@@ -83,21 +83,14 @@ export function SlotHeader({
         )}
 
         {/*
-          점수컷 — 걸어 둔 공대만 내건다.
-          자리 수 바로 뒤에 서는 이유는 "몇 자리 남았나" 다음에 "내가 들어갈 수 있나"가
-          오기 때문이다. 이름·시각과 섞이지 않게 색으로 갈라 둔다.
-
-          **둘을 한 덩어리로 묶는다.** 낱개로 두면 줄이 접힐 때 딜러만 위에 남고 서폿이
-          다음 줄로 떨어진다. 하나는 이름 옆, 하나는 저 아래에 서니 같은 종류의 값으로
-          읽히지 않고 서폿 컷만 빠뜨리고 지나가게 된다. 둘을 합쳐야 200px 남짓이라
-          어느 폭에서든 함께 접힌다.
+          컷 — 자리 수 바로 뒤에 서는 이유는 "몇 자리 남았나" 다음에 "내가 들어갈 수
+          있나"가 오기 때문이다. 이름·시각과 섞이지 않게 뱃지로 갈라 둔다.
         */}
-        {(slot.dpsScoreCut !== null || slot.supScoreCut !== null) && (
-          <span className="flex shrink-0 items-center gap-x-2">
-            <ScoreCut kind="dps" value={slot.dpsScoreCut} />
-            <ScoreCut kind="sup" value={slot.supScoreCut} />
-          </span>
-        )}
+        <CutBadges
+          entry={slot.entryCut.minCombatPower}
+          dps={slot.dpsScoreCut}
+          sup={slot.supScoreCut}
+        />
 
         {/*
           미정에는 레이드 단위 전원 고정을 내걸지 않는다.
@@ -139,29 +132,5 @@ export function SlotHeader({
         <p className="px-3 pt-2 text-xs text-danger">{state.message}</p>
       )}
     </>
-  );
-}
-
-const CUT_LABEL = { dps: "딜러", sup: "서폿" } as const;
-
-/**
- * 점수컷 뱃지.
- *
- * **안내일 뿐이다.** 캐릭터 스펙과 견주지 않으므로 미달인 사람이 들어와도 이 뱃지는
- * 그대로다. 막지 않는다는 규칙(CLAUDE.md 3.4)에 맞고, 애초에 이 숫자가 전투력인지
- * 템레벨인지도 앱은 모른다(scoreCut.ts).
- */
-function ScoreCut({ kind, value }: { kind: "dps" | "sup"; value: number | null }) {
-  if (value === null) return null;
-
-  const label = CUT_LABEL[kind];
-  return (
-    <span
-      className="slot-badge tabular"
-      data-cut={kind}
-      title={`${label} 점수컷 ${scoreCutNumber(value)} 이상 (안내입니다. 배치를 막지 않습니다)`}
-    >
-      {label} {formatScoreCut(value)}
-    </span>
   );
 }

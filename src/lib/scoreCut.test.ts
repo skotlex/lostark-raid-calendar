@@ -4,6 +4,7 @@ import {
   MAX_SCORE_CUT,
   formatScoreCut,
   formatScoreCutInput,
+  isBelowEntry,
   isScoreCut,
   parseScoreCut,
   scoreCutCaret,
@@ -61,6 +62,18 @@ describe("점수컷 캐럿", () => {
 
   it("맨 앞은 0이다", () => {
     expect(type("|5000")).toBe("|5,000");
+  });
+});
+
+describe("투력컷보다 낮은 점수컷", () => {
+  it("미만만 막는다", () => {
+    expect(isBelowEntry(5699, 5700)).toBe(true);
+    expect(isBelowEntry(5700, 5700)).toBe(false);
+  });
+
+  it("컷이 없거나 투력컷을 모르면 막지 않는다", () => {
+    expect(isBelowEntry(null, 5700)).toBe(false);
+    expect(isBelowEntry(1, null)).toBe(false);
   });
 });
 

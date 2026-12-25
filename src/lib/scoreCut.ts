@@ -5,9 +5,9 @@
  * 머리글에 그대로 내걸어, 칸에 이름을 치기 전에 눈에 걸리게 하는 것이 전부다.
  * 하드 블로킹을 두지 않는다는 규칙(CLAUDE.md 3.4)이 여기에도 그대로 걸린다.
  *
- * **어느 값을 재는 컷인지는 정하지 않는다.** 전투력으로 자르는 공대도 있고 템레벨로
- * 자르는 공대도 있다. 앱이 한쪽으로 못 박으면 다른 쪽은 이 칸을 못 쓴다. 견주지
- * 않으니 단위를 알 필요도 없다.
+ * **단위는 전투력이다.** 게임이 레이드마다 최소 전투력을 두면서(raidRewards.ts) 그보다
+ * 낮은 컷은 뜻이 없어졌고, 저장할 때 막는다(`isBelowEntry`). 견주는 것은 두 컷끼리지
+ * 캐릭터가 아니다.
  *
  * **부등호는 앱이 붙인다.** 사람은 숫자만 친다. "5000 이상"과 "5000이상"과 "5000~"이
  * 섞이면 같은 뜻인데 슬롯마다 다르게 읽히고, 나중에 값으로 다룰 길도 막힌다.
@@ -93,6 +93,20 @@ export function parseScoreCut(raw: unknown): number | null {
 export function isScoreCut(value: number | null): boolean {
   if (value === null) return true;
   return Number.isInteger(value) && value > 0 && value <= MAX_SCORE_CUT;
+}
+
+/**
+ * 게임의 투력컷보다 낮은가. 같으면 괜찮다.
+ *
+ * 투력컷을 모르는 레이드(자유 입력이라 흔하다)는 아무 값이나 걸 수 있다.
+ */
+export function isBelowEntry(value: number | null, entry: number | null): boolean {
+  return value !== null && entry !== null && value < entry;
+}
+
+/** 막은 이유. 폼과 서버가 같은 말을 한다. */
+export function belowEntryMessage(entry: number): string {
+  return `이 던전의 투력컷 ${scoreCutNumber(entry)} 이상으로 입력해 주세요`;
 }
 
 /** 값만. "5,000" */
