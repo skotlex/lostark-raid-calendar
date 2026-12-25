@@ -35,25 +35,9 @@ export function SlotHeader({
     <>
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2">
         {/*
-          난이도는 이름에서 떼어 뱃지로 세운다.
+          인원은 이름 왼쪽, 줄의 맨 앞이다. 요일 하나에 슬롯이 여럿 늘어서도 같은 열에
+          서서 어디에 자리가 남았는지 세로로 훑힌다.
 
-          "벨가르딘 하드"처럼 붙여 두면 이름의 일부로 읽혀, 같은 레이드가 난이도만
-          다르게 두 줄 서 있을 때 뒷글자를 읽어야 갈린다. 색을 입히면 훑는 것만으로
-          걸린다. 모르는 난이도는 색 없이 회색으로 선다(raids.ts).
-
-          이름과 한 덩어리로 묶는다. 아래 컷 뱃지와 같은 이유로, 줄이 접힐 때 난이도만
-          떨어져 나가면 어느 레이드의 난이도인지 알 수 없다.
-        */}
-        <span className="flex items-center gap-x-2">
-          <h3 className="font-semibold">{slot.raidName}</h3>
-          <DifficultyBadge difficulty={slot.difficulty} entry={slot.entryCut.minCombatPower} />
-        </span>
-
-        {/* 미정 칸에는 시각이 없다. 채워 넣은 값을 보여주면 약속처럼 읽힌다. */}
-        {!isUndecided(slot.dayOfWeek) && (
-          <span className="slot-badge tabular">{slot.startTime}</span>
-        )}
-        {/*
           자리가 다 차면 색이 바뀐다. 더 넣을 곳이 없다는 뜻이라 훑을 때 걸려야 한다.
 
           미정은 원정대마다 따로 도는 자리라 한도가 없다(positions.ts). `3/8`로 적으면
@@ -78,8 +62,27 @@ export function SlotHeader({
         )}
 
         {/*
-          컷 — 자리 수 바로 뒤에 서는 이유는 "몇 자리 남았나" 다음에 "내가 들어갈 수
-          있나"가 오기 때문이다. 이름·시각과 섞이지 않게 뱃지로 갈라 둔다.
+          난이도는 이름에서 떼어 뱃지로 세운다.
+
+          "벨가르딘 하드"처럼 붙여 두면 이름의 일부로 읽혀, 같은 레이드가 난이도만
+          다르게 두 줄 서 있을 때 뒷글자를 읽어야 갈린다. 색을 입히면 훑는 것만으로
+          걸린다. 모르는 난이도는 색 없이 회색으로 선다(raids.ts).
+
+          이름과 한 덩어리로 묶는다. 아래 컷 뱃지와 같은 이유로, 줄이 접힐 때 난이도만
+          떨어져 나가면 어느 레이드의 난이도인지 알 수 없다.
+        */}
+        <span className="flex items-center gap-x-2">
+          <h3 className="font-semibold">{slot.raidName}</h3>
+          <DifficultyBadge difficulty={slot.difficulty} entry={slot.entryCut.minCombatPower} />
+        </span>
+
+        {/* 미정 칸에는 시각이 없다. 채워 넣은 값을 보여주면 약속처럼 읽힌다. */}
+        {!isUndecided(slot.dayOfWeek) && (
+          <span className="slot-badge tabular">{slot.startTime}</span>
+        )}
+
+        {/*
+          공대가 건 컷. 이름·시각과 섞이지 않게 뱃지로 갈라 둔다.
         */}
         <CutBadges
           entry={slot.entryCut.minCombatPower}
