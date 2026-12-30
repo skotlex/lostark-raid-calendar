@@ -195,7 +195,12 @@ export async function listCharacters(instanceId: string): Promise<CharacterView[
   const rows = await prisma.character.findMany({
     where: { instanceId },
     select: characterSelect,
-    orderBy: [{ itemLevel: "desc" }, { name: "asc" }],
+    // 골드 지정 화면과 같은 순서다(goldEarners.ts의 byGoldPriority). 스펙을 모르면 뒤로 보낸다.
+    orderBy: [
+      { combatPower: { sort: "desc", nulls: "last" } },
+      { itemLevel: { sort: "desc", nulls: "last" } },
+      { name: "asc" },
+    ],
   });
   const now = Date.now();
   return rows.map((row) => toCharacterView(row, now));

@@ -538,7 +538,7 @@ export function slotCells(slot: BoardSlotView): CellView[] {
  * | 원정대가 없는 칸 | 그 사람의 원정대 뒤. `원정대 미지정` |
  * | 소속이 없는 칸 | 맨 끝. 편성 칸에 남이 대신 쳐 넣은 캐릭터다 |
  *
- * 줄 안에서는 템레벨 높은 순이다. 캐릭터 관리의 원정대 목록과 같은 순서라 같은 계정을
+ * 줄 안에서는 전투력 높은 순이다. 캐릭터 관리의 원정대 목록과 같은 순서라 같은 계정을
  * 두 화면에서 같은 모양으로 읽는다. 넣은 순서(자리 번호)는 지운 번호를 다시 쓰므로
  * 뜻이 없다(positions.ts).
  */
@@ -570,7 +570,8 @@ function rosterLanes(cells: CellView[], viewerMemberId: string | null): RosterLa
     lane.cells.push(cell);
   }
 
-  const byLevel = (a: CellView, b: CellView) =>
+  const byPower = (a: CellView, b: CellView) =>
+    (b.character?.combatPower ?? -1) - (a.character?.combatPower ?? -1) ||
     (b.character?.itemLevel ?? -1) - (a.character?.itemLevel ?? -1) ||
     (a.character?.name ?? "").localeCompare(b.character?.name ?? "", "ko");
 
@@ -584,7 +585,7 @@ function rosterLanes(cells: CellView[], viewerMemberId: string | null): RosterLa
         Number(a.rosterId === null) - Number(b.rosterId === null) ||
         a.label.localeCompare(b.label, "ko"),
     )
-    .map((lane) => ({ ...lane, cells: lane.cells.sort(byLevel) }));
+    .map((lane) => ({ ...lane, cells: lane.cells.sort(byPower) }));
 }
 
 async function requireSlot(instanceId: string, slotId: string) {
