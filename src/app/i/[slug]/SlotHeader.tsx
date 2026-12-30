@@ -6,7 +6,7 @@ import type { BoardSlotView } from "@/lib/board";
 import { isUndecided } from "@/lib/week";
 
 import { type CellState, keepRosterAction } from "./actions";
-import { CutBadges, DifficultyBadge } from "./CutBadges";
+import { CutBadge, DifficultyBadge } from "./CutBadges";
 import { PinIcon } from "./icons";
 
 const IDLE: CellState = { status: "idle", message: "" };
@@ -84,11 +84,7 @@ export function SlotHeader({
         {/*
           공대가 건 컷. 이름·시각과 섞이지 않게 뱃지로 갈라 둔다.
         */}
-        <CutBadges
-          entry={slot.entryCut.minCombatPower}
-          dps={slot.dpsScoreCut}
-          sup={slot.supScoreCut}
-        />
+        <CutBadge entry={slot.entryCut.minCombatPower} value={slot.powerCut} />
 
         {/*
           미정에는 레이드 단위 전원 고정을 내걸지 않는다.

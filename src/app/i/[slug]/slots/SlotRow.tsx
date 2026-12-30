@@ -9,7 +9,7 @@ import { dayName, isUndecided } from "@/lib/week";
 
 import { type SlotState, archiveSlotAction } from "./actions";
 import { ConfirmButton } from "../ConfirmButton";
-import { CutBadges, DifficultyBadge } from "../CutBadges";
+import { CutBadge, DifficultyBadge } from "../CutBadges";
 import { SlotForm } from "./SlotForm";
 
 const IDLE: SlotState = { status: "idle", message: "" };
@@ -62,11 +62,7 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
         </span>
       )}
       {/* 편성표에 걸리는 뱃지와 같다. 저장한 값을 확인하러 편성표로 가지 않는다. */}
-      <CutBadges
-        entry={entry}
-        dps={slot.dpsScoreCut}
-        sup={slot.supScoreCut}
-      />
+      <CutBadge entry={entry} value={slot.powerCut} />
 
       <div className="ml-auto flex items-center gap-1">
         <button

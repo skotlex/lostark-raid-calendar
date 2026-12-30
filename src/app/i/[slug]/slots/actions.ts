@@ -27,8 +27,7 @@ function readInput(formData: FormData): SlotInput {
     startTime: String(formData.get("startTime") ?? "").trim(),
     raidName: String(formData.get("raidName") ?? ""),
     difficulty: String(formData.get("difficulty") ?? ""),
-    dpsScoreCut: parseScoreCut(formData.get("dpsScoreCut")),
-    supScoreCut: parseScoreCut(formData.get("supScoreCut")),
+    powerCut: parseScoreCut(formData.get("powerCut")),
   };
 }
 

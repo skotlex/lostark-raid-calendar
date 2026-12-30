@@ -199,8 +199,7 @@ const slotSelect = {
   difficulty: true,
   partySize: true,
   keepRoster: true,
-  dpsScoreCut: true,
-  supScoreCut: true,
+  powerCut: true,
   sortOrder: true,
 } as const;
 
@@ -429,7 +428,7 @@ export async function getBoard(
       // 앱까지 막아 세울 이유가 없고, 그날까지 올려 오기로 하고 미리 자리를 잡아 두는
       // 일이 흔하다.
       //
-      // 슬롯의 딜러컷·서폿컷(3.4-2)과 다른 값이다. 그쪽은 공대장이 적어 둔 글이라
+      // 슬롯의 전투력 컷(3.4-2)과 다른 값이다. 그쪽은 공대장이 적어 둔 글이라
       // 무엇을 재는 숫자인지도 앱이 모르지만, 이것은 게임이 정한 입장 조건이라
       // 표(raidRewards.ts)에 있고 스펙과 곧바로 견줄 수 있다.
       //

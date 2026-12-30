@@ -26,10 +26,8 @@ export interface SlotView {
   /** 4인이면 1파티만 쓴다. */
   partySize: PartySize;
   keepRoster: boolean;
-  /** 딜러 점수컷. 안내일 뿐 배치를 막지 않는다(scoreCut.ts). */
-  dpsScoreCut: number | null;
-  /** 서폿 점수컷. */
-  supScoreCut: number | null;
+  /** 공대가 건 전투력 컷. 안내일 뿐 배치를 막지 않는다(scoreCut.ts). */
+  powerCut: number | null;
   sortOrder: number;
 }
 
@@ -64,8 +62,7 @@ const slotSelect = {
   difficulty: true,
   partySize: true,
   keepRoster: true,
-  dpsScoreCut: true,
-  supScoreCut: true,
+  powerCut: true,
   sortOrder: true,
 } as const;
 
@@ -77,8 +74,7 @@ type SlotRow = {
   difficulty: string | null;
   partySize: number;
   keepRoster: boolean;
-  dpsScoreCut: number | null;
-  supScoreCut: number | null;
+  powerCut: number | null;
   sortOrder: number;
 };
 
@@ -98,8 +94,7 @@ export function toSlotView(row: SlotRow): SlotView {
     // 옛 행이나 손으로 고친 값이 4도 8도 아닐 수 있다. 화면이 깨지지 않게 8인으로 읽는다.
     partySize: isPartySize(row.partySize) ? row.partySize : DEFAULT_PARTY_SIZE,
     keepRoster: row.keepRoster,
-    dpsScoreCut: row.dpsScoreCut,
-    supScoreCut: row.supScoreCut,
+    powerCut: row.powerCut,
     sortOrder: row.sortOrder,
   };
 }
@@ -124,8 +119,7 @@ export interface SlotInput {
   partySize?: number;
   keepRoster?: boolean;
   /** 숫자만 온다. 부등호는 화면이 붙인다(scoreCut.ts). null이면 컷 없음. */
-  dpsScoreCut?: number | null;
-  supScoreCut?: number | null;
+  powerCut?: number | null;
 }
 
 /** "20:00" 형식만 받는다. 자유 입력을 두면 정렬이 무너진다. */
@@ -157,14 +151,13 @@ function validate(input: SlotInput) {
   // 잘못 친 값을 조용히 0이나 null로 떨어뜨리지 않는다. 컷을 걸어 둔 줄 알고
   // 넘어가면 안내가 없는 것보다 나쁘다.
   const entry = raidEntryCut(input.raidName, input.difficulty).minCombatPower;
-  for (const cut of [input.dpsScoreCut, input.supScoreCut]) {
-    if (cut !== undefined && !isScoreCut(cut)) {
-      throw new SlotError(`점수컷은 1부터 ${scoreCutNumber(MAX_SCORE_CUT)} 사이의 숫자입니다`);
-    }
-    // 폼이 먼저 막지만 요청은 폼을 거치지 않고도 온다.
-    if (entry !== null && isBelowEntry(cut ?? null, entry)) {
-      throw new SlotError(belowEntryMessage(entry));
-    }
+  const cut = input.powerCut ?? null;
+  if (!isScoreCut(cut)) {
+    throw new SlotError(`전투력 컷은 1부터 ${scoreCutNumber(MAX_SCORE_CUT)} 사이의 숫자입니다`);
+  }
+  // 폼이 먼저 막지만 요청은 폼을 거치지 않고도 온다.
+  if (entry !== null && isBelowEntry(cut, entry)) {
+    throw new SlotError(belowEntryMessage(entry));
   }
 }
 
@@ -182,8 +175,7 @@ function normalize(input: SlotInput) {
     // 프리셋에 없는 이름은 8인으로 둔다(sizeFor).
     partySize: isPartySize(input.partySize) ? input.partySize : sizeFor(input.raidName),
     keepRoster: input.keepRoster ?? false,
-    dpsScoreCut: input.dpsScoreCut ?? null,
-    supScoreCut: input.supScoreCut ?? null,
+    powerCut: input.powerCut ?? null,
   };
 }
 

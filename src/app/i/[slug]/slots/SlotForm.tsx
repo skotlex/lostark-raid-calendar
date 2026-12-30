@@ -95,14 +95,13 @@ export function SlotForm({
   const [startTime, setStartTime] = useState(slot?.startTime ?? "20:00");
   const [raidName, setRaidName] = useState(slot?.raidName ?? "");
   const [difficulty, setDifficulty] = useState(slot?.difficulty ?? "");
-  // 점수컷은 비워 두는 것이 기본이다. 컷을 거는 공대만 채운다.
-  const [dpsScoreCut, setDpsScoreCut] = useState(cutText(slot?.dpsScoreCut));
-  const [supScoreCut, setSupScoreCut] = useState(cutText(slot?.supScoreCut));
+  // 전투력 컷은 비워 두는 것이 기본이다. 컷을 거는 공대만 채운다.
+  const [powerCut, setPowerCut] = useState(cutText(slot?.powerCut));
 
   const difficulties = difficultiesFor(raidName);
 
   /*
-   * 이 던전의 투력컷. 두 컷은 이보다 낮을 수 없다.
+   * 이 던전의 투력컷. 공대의 컷은 이보다 낮을 수 없다.
    *
    * 난이도를 바꾸면 함께 움직인다. 하드에서 넣어 둔 4,000이 마스터로 옮기는 순간
    * 미달이 되므로, 칸을 건드리지 않아도 그 자리에서 다시 잰다.
@@ -153,8 +152,7 @@ export function SlotForm({
     data.set("startTime", startTime);
     data.set("raidName", raidName);
     data.set("difficulty", difficulty);
-    data.set("dpsScoreCut", dpsScoreCut);
-    data.set("supScoreCut", supScoreCut);
+    data.set("powerCut", powerCut);
 
     startTransition(() => submit(data));
     // 수정은 저장 후 닫는다. 추가는 연달아 넣는 경우가 많아 열어둔다.
@@ -231,27 +229,11 @@ export function SlotForm({
       </Field>
 
       {/*
-        점수컷은 숫자만 받는다. 부등호는 편성표가 붙이므로(scoreCut.ts) "5000 이상"처럼
+        컷은 숫자만 받는다. 부등호는 편성표가 붙이므로(scoreCut.ts) "5000 이상"처럼
         치면 오히려 "이상 이상"이 된다. 라벨의 "이상"이 그 약속을 미리 말해 준다.
       */}
-      <Field label="딜러컷" hint="이상">
-        <ScoreCutInput
-          name="dpsScoreCut"
-          value={dpsScoreCut}
-          onChange={setDpsScoreCut}
-          entry={entry}
-          tone="dps"
-        />
-      </Field>
-
-      <Field label="서폿컷" hint="이상">
-        <ScoreCutInput
-          name="supScoreCut"
-          value={supScoreCut}
-          onChange={setSupScoreCut}
-          entry={entry}
-          tone="sup"
-        />
+      <Field label="전투력 컷" hint="이상">
+        <ScoreCutInput name="powerCut" value={powerCut} onChange={setPowerCut} entry={entry} />
       </Field>
 
       <button
@@ -272,11 +254,10 @@ export function SlotForm({
         </button>
       )}
 
-      {/* 제출을 누르기 전에도 왜 안 되는지 보여야 한다. 두 칸이 같은 이유라 한 번만 쓴다. */}
-      {entry !== null &&
-        [dpsScoreCut, supScoreCut].some((cut) => isBelowEntry(parseScoreCut(cut), entry)) && (
-          <span className="text-xs text-danger">{belowEntryMessage(entry)}</span>
-        )}
+      {/* 제출을 누르기 전에도 왜 안 되는지 보여야 한다. */}
+      {entry !== null && isBelowEntry(parseScoreCut(powerCut), entry) && (
+        <span className="text-xs text-danger">{belowEntryMessage(entry)}</span>
+      )}
 
       {/* 성공은 목록에 바로 나타나므로 알리지 않는다. 실패만 말한다. */}
       {state.status === "error" && <span className="text-xs text-danger">{state.message}</span>}
@@ -291,11 +272,7 @@ function cutText(value: number | null | undefined): string {
 }
 
 /**
- * 점수컷 한 칸.
- *
- * 뱃지 색과 같은 테두리를 둘러 어느 칸이 어느 뱃지가 되는지 눈으로 잇는다. 두 칸이
- * 나란히 서고 라벨도 두 글자 차이뿐이라, 색이 없으면 딜러 칸에 서폿 값을 넣어도
- * 저장하기 전까지 알 수 없다.
+ * 전투력 컷 칸. 뱃지 색과 같은 테두리를 둘러 어느 뱃지가 되는지 눈으로 잇는다.
  *
  * **치는 동안 세 자리마다 콤마가 붙고 빠진다.** 컷은 네다섯 자리라 `48000`과
  * `4800`이 콤마 없이는 자릿수를 세어야 갈린다. 뱃지에는 콤마가 붙어 나가므로
@@ -310,14 +287,12 @@ function ScoreCutInput({
   value,
   onChange,
   entry,
-  tone,
 }: {
   name: string;
   value: string;
   onChange: (value: string) => void;
   /** 이 던전의 투력컷. 모르면 null이고 아무 값이나 받는다 */
   entry: number | null;
-  tone: "dps" | "sup";
 }) {
   const ref = useRef<HTMLInputElement>(null);
   /** 다시 그린 뒤에 캐럿을 놓을 자리. null이면 건드리지 않는다. */
@@ -394,7 +369,6 @@ function ScoreCutInput({
       placeholder={entry === null ? "없음" : formatScoreCut(entry)}
       title={error || undefined}
       aria-invalid={error ? true : undefined}
-      data-cut={tone}
       className={`w-24 tabular ${CONTROL} score-cut-input`}
     />
   );
