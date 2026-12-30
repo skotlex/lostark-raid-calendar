@@ -20,7 +20,7 @@ import { type EntryCut, canEnter } from "@/lib/entryCut";
  * 이미 등록된 캐릭터.
  *
  * 칸마다 배열을 내려보내면 같은 목록이 칸 수만큼 직렬화된다. 한 번만 실어 보내고
- * 컨텍스트로 꺼내 쓴다. **템레벨 내림차순으로 들어온다.**
+ * 컨텍스트로 꺼내 쓴다. **전투력 내림차순으로 들어온다.**
  */
 export interface KnownCharacter {
   name: string;
@@ -31,7 +31,7 @@ export interface KnownCharacter {
   /** 후보 줄에 이름과 함께 적는다. 동명이 아니어도 누구인지 알아보는 데 쓴다 */
   className: string | null;
   itemLevel: number | null;
-  /** 최소 전투력에 못 미치는 캐릭터를 후보에서 빼는 데 쓴다 */
+  /** 후보 줄에 적고, 최소 전투력에 못 미치는 캐릭터를 후보에서 빼는 데 쓴다 */
   combatPower: number | null;
 }
 
@@ -54,7 +54,7 @@ export function KnownNamesProvider({
 }
 
 /**
- * 후보를 고른다. 목록은 이미 템레벨 내림차순이라 순서를 그대로 물려받는다.
+ * 후보를 고른다. 목록은 이미 전투력 내림차순이라 순서를 그대로 물려받는다.
  *
  * **아무것도 안 쳤을 때는 내 캐릭터만 보여준다.** 편성표에서 칸을 누르는 사람은 대개
  * 자기 캐릭터를 넣으려는 것이고, 길드 전체 목록을 먼저 들이밀면 그 중에서 자기 것을
@@ -107,7 +107,7 @@ function suggest(
    * 다른 이름이 이 이름을 품고 있으면(캔캠 / 캔캠브레이커) 그때만 목록이 남아 있었으니
    * 동작도 들쭉날쭉했다.
    *
-   * 앞자리 후보에도 딸려 들어가지만 목록 순서가 템레벨순이라 그냥 두면 뒤로 밀린다.
+   * 앞자리 후보에도 딸려 들어가지만 목록 순서가 전투력순이라 그냥 두면 뒤로 밀린다.
    * 따로 담아 앞에 붙인다.
    *
    * 여덟 개를 채우면 멈추던 것도 뺐다. 앞자리 후보가 먼저 여덟이면 정작 딱 맞는 이름을
@@ -444,10 +444,10 @@ export function NameInput({
                 className={`combo-item ${i === active ? "is-active" : ""}`}
               >
                 <span className="truncate">{item.name}</span>
-                {/* 직업과 레벨은 누구인지 가려내는 단서일 뿐이라 이름보다 흐리게 둔다. */}
+                {/* 직업과 전투력은 누구인지 가려내는 단서일 뿐이라 이름보다 흐리게 둔다. */}
                 {item.className && <span className="combo-meta">{item.className}</span>}
-                {item.itemLevel !== null && (
-                  <span className="combo-meta tabular">{item.itemLevel.toFixed(2)}</span>
+                {item.combatPower !== null && (
+                  <span className="combo-meta tabular">{item.combatPower.toFixed(2)}</span>
                 )}
               </button>
             </li>

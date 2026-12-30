@@ -120,7 +120,8 @@ export default async function BoardPage({
   const known = await prisma.character.findMany({
     where: { instanceId: instance.id },
     select: { name: true, memberId: true, rosterId: true, className: true, itemLevel: true, combatPower: true },
-    orderBy: { itemLevel: "desc" },
+    // 후보 줄에 전투력을 적으므로 순서도 전투력이다. 못 받아온 캐릭터가 맨 앞에 서지 않게 한다.
+    orderBy: { combatPower: { sort: "desc", nulls: "last" } },
   });
   // 아무것도 안 쳤을 때는 내 캐릭터만 보여준다(NameInput). 그래서 소속을 함께 싣는다.
   // 미정 슬롯의 원정대 줄은 그 원정대 캐릭터를 권하므로 원정대도 싣는다.
