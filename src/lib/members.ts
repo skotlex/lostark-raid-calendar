@@ -372,7 +372,7 @@ export async function setGoldEarners(params: {
   ]);
 }
 
-/** 지정을 지워 자동(템레벨 상위 6)으로 되돌린다. */
+/** 지정을 지워 자동(전투력 상위 6)으로 되돌린다. */
 export async function clearGoldEarners(params: {
   instanceId: string;
   memberId: string;

@@ -1,4 +1,5 @@
 import { listCharacters } from "@/lib/characters";
+import { byGoldPriority } from "@/lib/goldEarners";
 import { requireInstance } from "@/lib/instance";
 import { findMyMember, listMyRosters } from "@/lib/members";
 import { requireSession } from "@/lib/session";
@@ -100,7 +101,10 @@ export default async function CharactersPage({ params }: PageProps<"/i/[slug]/ch
    * 않게 이름 있는 원정대와 순서를 나눈다.
    */
   const rosterList = myMember ? await listMyRosters(instance.id, myMember.id) : [];
-  const mine = myMember ? characters.filter((c) => c.memberId === myMember.id) : [];
+  // 자동 여섯을 고르는 순서 그대로 세운다. 그래야 맨 위 여섯 줄이 곧 자동 여섯이다.
+  const mine = myMember
+    ? characters.filter((c) => c.memberId === myMember.id).sort(byGoldPriority)
+    : [];
 
   const goldRosters: GoldRoster[] = rosterList
     .map((roster) => ({

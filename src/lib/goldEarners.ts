@@ -35,14 +35,30 @@ export const RAID_GOLD_LIMIT = 2;
 export interface GoldCandidate {
   id: string;
   itemLevel: number | null;
+  combatPower: number | null;
   /** null이면 자동. 사람이 지정했으면 true/false가 박혀 있다 */
   goldEarner: boolean | null;
 }
 
 /**
+ * 자동 선정 순서. 전투력이 먼저고, 같거나 둘 다 모르면 템레벨이다.
+ *
+ * 골드 지정 화면의 줄 순서도 이것을 쓴다. 따로 정렬하면 자동 여섯이 맨 위 여섯 줄과
+ * 어긋난다.
+ */
+export function byGoldPriority(
+  a: Pick<GoldCandidate, "itemLevel" | "combatPower">,
+  b: Pick<GoldCandidate, "itemLevel" | "combatPower">,
+): number {
+  return (
+    (b.combatPower ?? -1) - (a.combatPower ?? -1) || (b.itemLevel ?? -1) - (a.itemLevel ?? -1)
+  );
+}
+
+/**
  * 이 원정대에서 골드를 받는 캐릭터의 id.
  *
- * **손으로 지정한 것이 있으면 그것만 따른다.** 없으면 템레벨 상위 여섯이다.
+ * **손으로 지정한 것이 있으면 그것만 따른다.** 없으면 전투력 상위 여섯이다.
  * 자동을 기본으로 두는 이유는, 캐릭터를 하나 키울 때마다 사람이 다시 지정하러
  * 들어와야 한다면 대부분 그냥 틀린 채로 둘 것이기 때문이다.
  *
@@ -50,7 +66,7 @@ export interface GoldCandidate {
  * 그 넷이 왜 그 넷인지 화면에서 설명할 방법이 없다. 지정하는 순간 원정대 전체에
  * true/false를 박는다(characters/actions.ts).
  *
- * 템레벨이 없는 캐릭터는 맨 뒤로 보낸다. 아직 조회되지 않았다는 뜻이라 상위로
+ * 전투력이 없는 캐릭터는 맨 뒤로 보낸다. 아직 조회되지 않았다는 뜻이라 상위로
  * 올릴 근거가 없다.
  */
 export function goldEarnerIds(characters: readonly GoldCandidate[]): Set<string> {
@@ -60,7 +76,7 @@ export function goldEarnerIds(characters: readonly GoldCandidate[]): Set<string>
   }
 
   const auto = [...characters]
-    .sort((a, b) => (b.itemLevel ?? -1) - (a.itemLevel ?? -1))
+    .sort(byGoldPriority)
     .slice(0, GOLD_LIMIT);
   return new Set(auto.map((c) => c.id));
 }

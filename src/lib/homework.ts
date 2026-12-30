@@ -461,6 +461,7 @@ export async function getHomework(
       list.map((c) => ({
         id: c.id,
         itemLevel: c.itemLevel === null ? null : Number(c.itemLevel),
+        combatPower: c.combatPower === null ? null : Number(c.combatPower),
         goldEarner: c.goldEarner,
       })),
     )) {

@@ -441,7 +441,7 @@ export async function setGoldEarnersAction(
     revalidatePath(`/i/${slug}/homework`);
     return {
       status: "ok",
-      message: ids.length === 0 ? "자동(템레벨 상위 6)으로 되돌렸습니다" : "저장했습니다",
+      message: ids.length === 0 ? "자동(전투력 상위 6)으로 되돌렸습니다" : "저장했습니다",
     };
   } catch (error) {
     return { status: "error", message: toMessage(error) };

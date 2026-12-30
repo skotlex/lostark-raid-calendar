@@ -13,7 +13,7 @@ export interface GoldCharacter {
   id: string;
   name: string;
   className: string | null;
-  /** 자동 여섯을 고르는 기준(goldEarners.ts). 줄에는 전투력을 적는다 */
+  /** 전투력이 같거나 없을 때 순서를 가른다(goldEarners.ts) */
   itemLevel: number | null;
   combatPower: number | null;
   goldEarner: boolean | null;
@@ -32,7 +32,7 @@ export interface GoldRoster {
  * 로아는 **원정대 하나에서 여섯 캐릭터만** 주간 레이드 골드를 받는다. 나머지는
  * 여섯이 다 찼을 때 전부 귀속으로 받는다. 숙제 화면의 골드 합계가 이 여섯에서 나온다.
  *
- * 기본은 템레벨 상위 여섯 자동이다(goldEarners.ts). 여기는 그 자동이 실제와 다를 때만
+ * 기본은 전투력 상위 여섯 자동이다(goldEarners.ts). 여기는 그 자동이 실제와 다를 때만
  * 들어오는 자리다. 대부분의 사람은 한 번도 열어보지 않아도 맞는 값을 본다.
  *
  * **탭이 원정대다.** 계정이 여럿인 사람은 원정대마다 따로 여섯을 받으므로 한 목록에
@@ -197,7 +197,7 @@ function GoldForm({
           {picked.size} / {GOLD_LIMIT}
         </span>
         <span className="text-text-faint">
-          {manual ? "직접 지정한 상태입니다" : "지금은 템레벨 상위 6명 자동입니다"}
+          {manual ? "직접 지정한 상태입니다" : "지금은 전투력 상위 6명 자동입니다"}
         </span>
 
         {/*
