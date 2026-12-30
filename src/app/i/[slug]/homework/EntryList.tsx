@@ -517,13 +517,17 @@ export function EntryList({
                 요일·시각도 뱃지로 두른다. 흐린 글자로만 두었더니 레이드 이름의
                 꼬리처럼 붙어 "벨가르딘 나이트메어 수"까지가 한 이름으로 읽혔다.
                 난이도가 이름 뒤에 붙는 표기라 더 그렇다.
+
+                미정에는 달지 않는다. 알려줄 요일이 없고, 미정 줄에만 서는 "보상 수령"이
+                이미 그 줄을 가른다. 두면 좁은 카드에서 골드만 다음 줄로 밀린다.
               */}
-              <span
-                className={`rounded px-1.5 py-0.5 text-[11px] tabular ${badgeTone(entry.done)}`}
-              >
-                {dayName(entry.dayOfWeek)}
-                {!isUndecided(entry.dayOfWeek) && ` ${entry.startTime}`}
-              </span>
+              {!isUndecided(entry.dayOfWeek) && (
+                <span
+                  className={`rounded px-1.5 py-0.5 text-[11px] tabular ${badgeTone(entry.done)}`}
+                >
+                  {dayName(entry.dayOfWeek)} {entry.startTime}
+                </span>
+              )}
 
               {/*
                 동료 모드로 도는지 파티로 가는지. 귀속 몫이 갈리는 미정 줄에만 선다.
@@ -564,8 +568,7 @@ export function EntryList({
               )}
 
               {/*
-                미정 줄만 갖는 손 체크. 요일 뱃지 바로 오른쪽이라 "미정이라서 여기에
-                이게 있다"가 나란히 읽힌다.
+                미정 줄만 갖는 손 체크. 다른 줄의 요일 뱃지가 서는 자리에 선다.
 
                 아직 안 받았으면 파란색으로 띄운다. 이 카드에서 악센트(금색)는
                 "안 간 숙제"의 색이라(badgeTone) 같은 색을 쓰면 눌러야 할 것과 그냥
