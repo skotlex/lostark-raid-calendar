@@ -125,7 +125,7 @@ export interface BoardSlotView extends SlotView {
    */
   takenNames: string[];
   /**
-   * 게임이 정한 입장 템레벨과 최소 전투력. 표에 없으면 두 칸 모두 `null`이다(raidRewards.ts).
+   * 게임이 정한 입장 조건(최소 전투력). 표에 없으면 두 칸 모두 `null`이다(raidRewards.ts).
    *
    * 칸의 자동완성이 미달 캐릭터를 후보에서 빼는 데 쓴다. `takenNames`와 같은 이유로
    * 서버에서 미리 구해 싣는다 — 보상 표를 브라우저 번들에 딸려 보내지 않으려는 것이고,
@@ -423,7 +423,7 @@ export async function getBoard(
         warnings.push("딜러 자리에 서폿 클래스");
       }
 
-      // 입장 조건(템레벨·최소 전투력) 미달. **막지 않는다**(CLAUDE.md 3.4). 게임이 입장에서 다시 막으므로
+      // 입장 조건(최소 전투력) 미달. **막지 않는다**(CLAUDE.md 3.4). 게임이 입장에서 다시 막으므로
       // 앱까지 막아 세울 이유가 없고, 그날까지 올려 오기로 하고 미리 자리를 잡아 두는
       // 일이 흔하다.
       //

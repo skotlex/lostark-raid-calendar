@@ -33,7 +33,7 @@ export interface RaidReward {
   boundGold: number;
   /** 더보기를 다 켰을 때 나가는 골드 합계. 양수로 둔다 */
   moreCost: number;
-  /** 입장 템레벨. 확인하지 못했으면 null */
+  /** 입장 템레벨. **게임에서 없어져 모두 null이다**(entryCut.ts) */
   minLevel: number | null;
   /** 입장 최소 전투력. 확인하지 못했으면 null */
   minCombatPower: number | null;
@@ -56,32 +56,32 @@ const NO_GOLD: RaidReward = {
 const REWARDS: Record<string, Record<string, RaidReward>> = {
   벨가르딘: {
     // 16,000(5,120) + 24,000(7,680)
-    노말: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2000 },
+    노말: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: null, minCombatPower: 2000 },
     // 20,000(6,400) + 30,000(9,600)
-    하드: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: 1740, minCombatPower: 3400 },
+    하드: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: null, minCombatPower: 3400 },
     // 24,800(7,940) + 37,200(11,900)
-    마스터: { clearGold: 62000, boundGold: 15500, moreCost: 19840, minLevel: 1765, minCombatPower: 5700 },
+    마스터: { clearGold: 62000, boundGold: 15500, moreCost: 19840, minLevel: null, minCombatPower: 5700 },
     // 30,000(9,600) + 45,000(14,400)
-    나이트메어: { clearGold: 75000, boundGold: 0, moreCost: 24000, minLevel: 1790, minCombatPower: 8800 },
+    나이트메어: { clearGold: 75000, boundGold: 0, moreCost: 24000, minLevel: null, minCombatPower: 8800 },
   },
   세르카: {
     // 13,500(4,320) + 16,500(5,280)
-    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1250 },
+    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: null, minCombatPower: 1250 },
     // 16,500(5,280) + 25,500(8,160)
-    하드: { clearGold: 42000, boundGold: 31500, moreCost: 13440, minLevel: 1715, minCombatPower: 2650 },
+    하드: { clearGold: 42000, boundGold: 31500, moreCost: 13440, minLevel: null, minCombatPower: 2650 },
     // 20,000(6,400) + 30,000(9,600)
-    마스터: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: 1740, minCombatPower: 4400 },
+    마스터: { clearGold: 50000, boundGold: 25000, moreCost: 16000, minLevel: null, minCombatPower: 4400 },
     // 25,600(8,190) + 38,400(12,290)
-    나이트메어: { clearGold: 64000, boundGold: 16000, moreCost: 20480, minLevel: 1765, minCombatPower: 6900 },
+    나이트메어: { clearGold: 64000, boundGold: 16000, moreCost: 20480, minLevel: null, minCombatPower: 6900 },
   },
   // 나이트메어가 없다
   "지평의 성당": {
     // 13,500(4,320) + 16,500(5,280)
-    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: 1700, minCombatPower: 1000 },
+    노말: { clearGold: 30000, boundGold: 30000, moreCost: 9600, minLevel: null, minCombatPower: 1000 },
     // 16,000(5,120) + 24,000(7,680)
-    하드: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: 1715, minCombatPower: 2350 },
+    하드: { clearGold: 40000, boundGold: 40000, moreCost: 12800, minLevel: null, minCombatPower: 2350 },
     // 20,000(6,400) + 30,000(9,600)
-    마스터: { clearGold: 50000, boundGold: 50000, moreCost: 16000, minLevel: 1740, minCombatPower: 3900 },
+    마스터: { clearGold: 50000, boundGold: 50000, moreCost: 16000, minLevel: null, minCombatPower: 3900 },
   },
   "종막:최후의 날": { 노말: NO_GOLD, 하드: NO_GOLD },
 };
@@ -142,7 +142,7 @@ export function goldFor(
 }
 
 /**
- * 입장 조건(템레벨·최소 전투력). 표에 없으면 두 칸 모두 `null`이다.
+ * 입장 조건. 지금은 최소 전투력뿐이고 템레벨은 언제나 `null`이다. 표에 없으면 두 칸 모두 `null`이다.
  *
  * 보상 표에 얹혀 있는 이유는 출처가 같기 때문이다. 로아 API가 레이드도 난이도도 주지
  * 않으니(CLAUDE.md 3.3-1) 입장 조건도 손으로 들고 있는 수밖에 없고, 난이도마다 하나씩

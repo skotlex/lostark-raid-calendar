@@ -52,7 +52,16 @@ describe("귀속 골드", () => {
 describe("입장 컷", () => {
   const cut = raidEntryCut("세르카", "마스터");
 
-  it("템레벨이 맞아도 전투력이 모자라면 못 들어간다", () => {
+  it("템레벨은 보지 않는다", () => {
+    for (const raid of RAID_PRESETS) {
+      for (const difficulty of raid.difficulties) {
+        expect(raidEntryCut(raid.name, difficulty).minLevel).toBeNull();
+      }
+    }
+    expect(canEnter(cut, { itemLevel: 1, combatPower: 4400 })).toBe(true);
+  });
+
+  it("전투력이 모자라면 못 들어간다", () => {
     const spec = { itemLevel: 1740, combatPower: 4000 };
     expect(belowLevelCut(cut, spec)).toBe(false);
     expect(belowPowerCut(cut, spec)).toBe(true);
