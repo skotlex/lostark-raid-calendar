@@ -1,4 +1,4 @@
-import { difficultyTone } from "@/lib/raids";
+import { canRunSolo, difficultyTone, isPartyRun } from "@/lib/raids";
 import { formatScoreCut, isBelowEntry, scoreCutNumber } from "@/lib/scoreCut";
 
 /**
@@ -33,6 +33,21 @@ export function DifficultyBadge({
       {entry !== null && ` ${formatScoreCut(entry)}`}
     </span>
   );
+}
+
+/**
+ * 미정 슬롯이 동료 모드인지 파티인지.
+ *
+ * 같은 레이드·난이도가 두 방식으로 나란히 설 수 있어, 없으면 어느 쪽에 넣어야 하는지
+ * 알 수 없다. 파티로만 가는 자리에는 달지 않는다. 고를 것이 없는 값이다.
+ */
+export function RunModeBadge({
+  slot,
+}: {
+  slot: { dayOfWeek: number; difficulty: string | null; partyMode: boolean };
+}) {
+  if (!canRunSolo(slot.dayOfWeek, slot.difficulty)) return null;
+  return <span className="slot-badge shrink-0">{isPartyRun(slot) ? "파티" : "동료"}</span>;
 }
 
 /**

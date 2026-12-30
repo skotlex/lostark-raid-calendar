@@ -27,6 +27,8 @@ export interface SlotView {
   /** 4인이면 1파티만 쓴다. */
   partySize: PartySize;
   keepRoster: boolean;
+  /** 미정을 파티로 도는가. 읽을 때는 `isPartyRun`을 거친다(raids.ts) */
+  partyMode: boolean;
   /** 공대가 건 전투력 컷. 안내일 뿐 배치를 막지 않는다(scoreCut.ts). */
   powerCut: number | null;
   sortOrder: number;
@@ -63,6 +65,7 @@ const slotSelect = {
   difficulty: true,
   partySize: true,
   keepRoster: true,
+  partyMode: true,
   powerCut: true,
   sortOrder: true,
 } as const;
@@ -75,6 +78,7 @@ type SlotRow = {
   difficulty: string | null;
   partySize: number;
   keepRoster: boolean;
+  partyMode: boolean;
   powerCut: number | null;
   sortOrder: number;
 };
@@ -95,6 +99,7 @@ export function toSlotView(row: SlotRow): SlotView {
     // 옛 행이나 손으로 고친 값이 4도 8도 아닐 수 있다. 화면이 깨지지 않게 8인으로 읽는다.
     partySize: isPartySize(row.partySize) ? row.partySize : DEFAULT_PARTY_SIZE,
     keepRoster: row.keepRoster,
+    partyMode: row.partyMode,
     powerCut: row.powerCut,
     sortOrder: row.sortOrder,
   };
@@ -179,6 +184,8 @@ export interface SlotInput {
   /** 보통은 비워 둔다. 레이드 이름에서 끌어낸다. */
   partySize?: number;
   keepRoster?: boolean;
+  /** 미정에서만 뜻이 있다. true면 파티, 아니면 동료 모드 */
+  partyMode?: boolean;
   /** 숫자만 온다. 부등호는 화면이 붙인다(scoreCut.ts). null이면 컷 없음. */
   powerCut?: number | null;
 }
@@ -236,6 +243,7 @@ function normalize(input: SlotInput) {
     // 프리셋에 없는 이름은 8인으로 둔다(sizeFor).
     partySize: isPartySize(input.partySize) ? input.partySize : sizeFor(input.raidName),
     keepRoster: input.keepRoster ?? false,
+    partyMode: input.partyMode ?? false,
     powerCut: input.powerCut ?? null,
   };
 }

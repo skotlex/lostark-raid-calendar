@@ -9,6 +9,7 @@
  */
 
 import { DEFAULT_PARTY_SIZE, type PartySize } from "./positions";
+import { isUndecided } from "./week";
 
 export interface RaidPreset {
   name: string;
@@ -50,6 +51,25 @@ export function sizeFor(raidName: string): PartySize {
 /** "벨가르딘 하드"처럼 화면에 한 줄로 표시한다. */
 export function raidLabel(raidName: string, difficulty: string | null | undefined): string {
   return difficulty ? `${raidName} ${difficulty}` : raidName;
+}
+
+/**
+ * 파티로 가는 자리인가. 아니면 동료 모드(혼자)이고 골드가 전부 귀속이다(raidRewards.ts).
+ *
+ * 요일이 있으면 사람을 모은 것이고, 나이트메어는 동료 모드에 없다. 그래서 고를 수
+ * 있는 것은 미정의 나머지 난이도뿐이고 그때만 `partyMode`를 본다.
+ */
+export function isPartyRun(slot: {
+  dayOfWeek: number;
+  difficulty: string | null | undefined;
+  partyMode: boolean;
+}): boolean {
+  return canRunSolo(slot.dayOfWeek, slot.difficulty) ? slot.partyMode : true;
+}
+
+/** 동료 모드로도 갈 수 있는 자리인가. 요일표 폼이 고르는 칸을 열지 정한다. */
+export function canRunSolo(dayOfWeek: number, difficulty: string | null | undefined): boolean {
+  return isUndecided(dayOfWeek) && difficulty?.trim() !== "나이트메어";
 }
 
 /**

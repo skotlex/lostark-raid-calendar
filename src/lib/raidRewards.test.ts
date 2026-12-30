@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { belowLevelCut, belowPowerCut, canEnter } from "./entryCut";
-import { goldFor, modeMatters, raidEntryCut, raidReward } from "./raidRewards";
-import { RAID_PRESETS } from "./raids";
+import { goldFor, raidEntryCut, raidReward } from "./raidRewards";
+import { RAID_PRESETS, isPartyRun } from "./raids";
+import { UNDECIDED } from "./week";
 
 describe("레이드 보상 표", () => {
   it("고를 수 있는 레이드·난이도에는 모두 골드와 컷이 있다", () => {
@@ -39,18 +40,13 @@ describe("귀속 골드", () => {
     expect(goldFor("없는 레이드", "하드", "full", false).total).toBeNull();
   });
 
-  it("동료/파티는 골드가 갈리는 레이드에서만 고른다", () => {
-    expect(modeMatters("벨가르딘", "하드", "full")).toBe(true);
-    expect(modeMatters("세르카", "마스터", "full")).toBe(true);
-    // 파티로 가도 전부 귀속이다
-    expect(modeMatters("지평의 성당", "마스터", "full")).toBe(false);
-    expect(modeMatters("벨가르딘", "노말", "full")).toBe(false);
-    // 동료 모드가 없다
-    expect(modeMatters("벨가르딘", "나이트메어", "full")).toBe(false);
-    // 골드 획득 캐릭터가 아니면 어느 쪽이든 같다
-    expect(modeMatters("벨가르딘", "하드", "bound")).toBe(false);
-    expect(modeMatters("벨가르딘", "하드", "none")).toBe(false);
-    expect(modeMatters("없는 레이드", "하드", "full")).toBe(false);
+  it("동료 모드는 미정에서만, 나이트메어는 언제나 파티다", () => {
+    const run = (dayOfWeek: number, difficulty: string, partyMode: boolean) =>
+      isPartyRun({ dayOfWeek, difficulty, partyMode });
+    expect(run(UNDECIDED, "하드", false)).toBe(false);
+    expect(run(UNDECIDED, "하드", true)).toBe(true);
+    expect(run(UNDECIDED, "나이트메어", false)).toBe(true);
+    expect(run(3, "하드", false)).toBe(true);
   });
 
   it("귀속은 합계를 넘지 않는다", () => {

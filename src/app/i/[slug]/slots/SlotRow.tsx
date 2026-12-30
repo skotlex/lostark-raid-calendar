@@ -9,7 +9,7 @@ import { dayName, isUndecided } from "@/lib/week";
 
 import { type SlotState, archiveSlotAction } from "./actions";
 import { ConfirmButton } from "../ConfirmButton";
-import { CutBadge, DifficultyBadge } from "../CutBadges";
+import { CutBadge, DifficultyBadge, RunModeBadge } from "../CutBadges";
 import { GripIcon } from "../icons";
 import { SlotForm } from "./SlotForm";
 
@@ -91,6 +91,7 @@ export function SlotRow({
         <span className="font-medium">{slot.raidName}</span>
         <DifficultyBadge difficulty={slot.difficulty} entry={entry} />
       </span>
+      <RunModeBadge slot={slot} />
       {slot.partySize === 4 && (
         <span className="rounded bg-surface-2 px-1.5 py-0.5 text-xs text-text-dim">4인</span>
       )}

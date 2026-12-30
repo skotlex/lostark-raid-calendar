@@ -6,8 +6,8 @@ import { type EntrySpec, canEnter } from "./entryCut";
 import { NO_ROSTER, RAID_GOLD_LIMIT, goldKinds } from "./goldEarners";
 import { boundAt, compareHomeworkRows, goldAt } from "./homeworkOrder";
 import { prisma } from "./prisma";
-import { type GoldKind, goldFor, modeMatters, raidEntryCut, raidReward } from "./raidRewards";
-import { raidLabel } from "./raids";
+import { type GoldKind, goldFor, raidEntryCut, raidReward } from "./raidRewards";
+import { isPartyRun, raidLabel } from "./raids";
 import { compareWeekDay, dayOffsetInWeek, getWeekStart, isUndecided } from "./week";
 
 /**
@@ -50,10 +50,6 @@ export interface HomeworkEntry {
    * 어느 쪽이 맞는지 알 수 없어진다(CLAUDE.md 2-3).
    */
   claimable: boolean;
-  /** 미정 줄을 파티로 도는가. false면 동료 모드다. 요일이 있는 슬롯은 언제나 true다 */
-  partyMode: boolean;
-  /** 동료/파티를 고를 수 있는가. 골랐을 때 골드가 달라지는 미정 줄만 true다 */
-  modeSelectable: boolean;
   /**
    * 이 캐릭터가 이 레이드에서 실제로 받는 골드. 표에 없으면 null.
    *
@@ -232,6 +228,7 @@ interface CandidateSlot {
   difficulty: string | null;
   dayOfWeek: number;
   startTime: string;
+  partyMode: boolean;
   partySize: number;
   filled: number;
 }
@@ -289,7 +286,7 @@ function missingRaids(
       slot.raidName,
       slot.difficulty,
       kind,
-      isUndecided(slot.dayOfWeek),
+      !isPartyRun(slot),
     );
 
     const found = best.get(raid);
@@ -307,7 +304,9 @@ function missingRaids(
     }
 
     // 보상을 모르는 난이도(-1)에 밀려 아는 값이 가려지지 않게 한다.
-    if ((clearGold ?? -1) > (found.clearGold ?? -1)) {
+    // 합계가 같으면 귀속이 적은 쪽이다. 같은 난이도가 동료와 파티로 나란히 설 수 있다.
+    const more = (clearGold ?? -1) - (found.clearGold ?? -1);
+    if (more > 0 || (more === 0 && boundGold < found.boundGold)) {
       found.difficulty = slot.difficulty;
       found.label = raidLabel(slot.raidName, slot.difficulty);
       found.clearGold = clearGold;
@@ -387,12 +386,12 @@ export async function getHomework(
               difficulty: true,
               dayOfWeek: true,
               startTime: true,
+              partyMode: true,
               archivedAt: true,
             },
           },
           homeworkOrder: true,
           homeworkDone: true,
-          partyMode: true,
         },
       },
     },
@@ -425,6 +424,7 @@ export async function getHomework(
       difficulty: true,
       dayOfWeek: true,
       startTime: true,
+      partyMode: true,
       partySize: true,
       _count: { select: { assignments: { where: { weekStart } } } },
     },
@@ -435,6 +435,7 @@ export async function getHomework(
     difficulty: slot.difficulty,
     dayOfWeek: slot.dayOfWeek,
     startTime: slot.startTime,
+    partyMode: slot.partyMode,
     partySize: slot.partySize,
     filled: slot._count.assignments,
   }));
@@ -484,9 +485,7 @@ export async function getHomework(
 
       const reward = raidReward(slot.raidName, slot.difficulty);
       const claimable = isUndecided(slot.dayOfWeek);
-      // 요일이 있는 슬롯은 사람을 모아 가는 자리라 값을 볼 것도 없이 파티다.
-      const partyMode = !claimable || assignment.partyMode;
-      const gold = goldFor(slot.raidName, slot.difficulty, kind, !partyMode);
+      const gold = goldFor(slot.raidName, slot.difficulty, kind, !isPartyRun(slot));
 
       rows.push({
         slotId: slot.id,
@@ -505,8 +504,6 @@ export async function getHomework(
           ? assignment.homeworkDone
           : raidPassed(weekStart, slot.dayOfWeek, slot.startTime),
         claimable,
-        partyMode,
-        modeSelectable: claimable && modeMatters(slot.raidName, slot.difficulty, kind),
         /*
          * 골드를 못 받는 캐릭터는 0이다. `null`이 아니다.
          *
@@ -540,8 +537,6 @@ export async function getHomework(
       startTime: row.startTime,
       done: row.done,
       claimable: row.claimable,
-      partyMode: row.partyMode,
-      modeSelectable: row.modeSelectable,
       clearGold: goldAt(row.baseGold, index),
       boundGold: boundAt(row.baseBound, index),
       moreCost: row.moreCost,
@@ -690,20 +685,22 @@ export async function setHomeworkOrder(
 }
 
 /**
- * 이번 주 이 미정 배정. 손으로 누르는 두 값(보상 수령·동료/파티)이 함께 쓴다.
+ * 미정 레이드를 다녀온 것으로 켜고 끈다.
  *
- * **미정에만 있는 버튼이다.** 요일이 있는 슬롯은 시각과 파티가 이미 정해져 있어
- * 사람에게 물을 것이 없다.
+ * **미정에만 있는 버튼이다.** 요일이 있는 슬롯은 시각이 지났는지로 정해지고
+ * (`raidPassed`), 거기에 손 체크를 겹치면 편성표와 어긋나는 목록이 하나 더 생긴다.
+ * 미정은 잴 시각이 없어 그 판정 자체가 서지 않으므로 사람이 대신 말해 준다.
  *
  * **내 캐릭터만 바꿀 수 있다.** `setHomeworkOrder`와 같은 이유다. 편성이 아니라
  * 내 숙제 기록이고, 남이 바꿔 봐야 그 사람 화면에는 보이지도 않는다.
  */
-async function findMyUndecided(
+export async function setHomeworkDone(
   instanceId: string,
   memberId: string | null,
   characterId: string,
   slotId: string,
-): Promise<{ id: string; homeworkDone: boolean; partyMode: boolean }> {
+  done: boolean,
+): Promise<void> {
   if (!memberId) throw new HomeworkError("내 원정대를 먼저 불러와 주세요");
 
   const character = await prisma.character.findFirst({
@@ -725,7 +722,6 @@ async function findMyUndecided(
     select: {
       id: true,
       homeworkDone: true,
-      partyMode: true,
       slot: { select: { dayOfWeek: true } },
     },
   });
@@ -734,50 +730,15 @@ async function findMyUndecided(
     throw new HomeworkError("이번 주 편성이 아닙니다");
   }
 
-  // 다른 요일이 오면 화면이 아니라 요청이 잘못된 것이다.
+  // 미정에만 있는 버튼이다. 다른 요일이 오면 화면이 아니라 요청이 잘못된 것이다.
   if (!isUndecided(assignment.slot.dayOfWeek)) {
-    throw new HomeworkError("요일이 정해진 레이드는 직접 바꿀 수 없습니다");
+    throw new HomeworkError("요일이 정해진 레이드는 시각이 지나면 자동으로 처리됩니다");
   }
 
-  return assignment;
-}
-
-/**
- * 미정 레이드를 다녀온 것으로 켜고 끈다.
- *
- * 요일이 있는 슬롯은 시각이 지났는지로 정해지고(`raidPassed`), 거기에 손 체크를
- * 겹치면 편성표와 어긋나는 목록이 하나 더 생긴다. 미정은 잴 시각이 없어 그 판정
- * 자체가 서지 않으므로 사람이 대신 말해 준다.
- */
-export async function setHomeworkDone(
-  instanceId: string,
-  memberId: string | null,
-  characterId: string,
-  slotId: string,
-  done: boolean,
-): Promise<void> {
-  const assignment = await findMyUndecided(instanceId, memberId, characterId, slotId);
   if (assignment.homeworkDone === done) return;
 
   await prisma.assignment.update({
     where: { id: assignment.id },
     data: { homeworkDone: done },
-  });
-}
-
-/** 미정 레이드를 동료 모드로 도는지 파티로 가는지. 귀속 골드의 몫만 갈린다(`goldFor`). */
-export async function setHomeworkPartyMode(
-  instanceId: string,
-  memberId: string | null,
-  characterId: string,
-  slotId: string,
-  partyMode: boolean,
-): Promise<void> {
-  const assignment = await findMyUndecided(instanceId, memberId, characterId, slotId);
-  if (assignment.partyMode === partyMode) return;
-
-  await prisma.assignment.update({
-    where: { id: assignment.id },
-    data: { partyMode },
   });
 }

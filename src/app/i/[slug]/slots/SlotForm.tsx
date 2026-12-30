@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { raidEntryCut } from "@/lib/raidRewards";
-import { RAID_PRESETS, difficultiesFor } from "@/lib/raids";
+import { RAID_PRESETS, canRunSolo, difficultiesFor } from "@/lib/raids";
 import {
   SCORE_CUT_SEPARATOR,
   belowEntryMessage,
@@ -95,6 +95,7 @@ export function SlotForm({
   const [startTime, setStartTime] = useState(slot?.startTime ?? "20:00");
   const [raidName, setRaidName] = useState(slot?.raidName ?? "");
   const [difficulty, setDifficulty] = useState(slot?.difficulty ?? "");
+  const [partyMode, setPartyMode] = useState(slot?.partyMode ?? false);
   // 전투력 컷은 비워 두는 것이 기본이다. 컷을 거는 공대만 채운다.
   const [powerCut, setPowerCut] = useState(cutText(slot?.powerCut));
 
@@ -116,6 +117,12 @@ export function SlotForm({
    * 제출에서도 빠지므로(disabled) 브라우저의 형식 검사에 걸리지도 않는다.
    */
   const noTime = isUndecided(dayOfWeek);
+
+  /*
+   * 동료 모드로도 갈 수 있는 자리에서만 고른다. 나머지는 파티로 잠근다.
+   * 시간 칸과 같은 이유로 감추지 않는다. 요일마다 폼 모양이 달라진다.
+   */
+  const soloAllowed = canRunSolo(dayOfWeek, difficulty);
 
   /**
    * 레이드를 바꾸면 난이도를 손본다.
@@ -152,6 +159,7 @@ export function SlotForm({
     data.set("startTime", startTime);
     data.set("raidName", raidName);
     data.set("difficulty", difficulty);
+    data.set("partyMode", partyMode ? "1" : "");
     data.set("powerCut", powerCut);
 
     startTransition(() => submit(data));
@@ -226,6 +234,24 @@ export function SlotForm({
           wrapClassName="w-24"
           className={`w-full ${CONTROL}`}
         />
+      </Field>
+
+      <Field label="방식">
+        <select
+          name="partyMode"
+          disabled={!soloAllowed}
+          value={!soloAllowed || partyMode ? "1" : ""}
+          onChange={(e) => setPartyMode(e.target.value === "1")}
+          title={
+            soloAllowed
+              ? "동료는 골드를 전부 귀속으로 받고, 파티는 일부를 거래 가능으로 받습니다"
+              : "요일이 정해진 레이드와 나이트메어는 파티로만 갑니다"
+          }
+          className={`w-20 ${CONTROL} disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-faint`}
+        >
+          <option value="">동료</option>
+          <option value="1">파티</option>
+        </select>
       </Field>
 
       {/*

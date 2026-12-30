@@ -6,7 +6,7 @@ import type { BoardSlotView } from "@/lib/board";
 import { isUndecided } from "@/lib/week";
 
 import { type CellState, keepRosterAction } from "./actions";
-import { CutBadge, DifficultyBadge } from "./CutBadges";
+import { CutBadge, DifficultyBadge, RunModeBadge } from "./CutBadges";
 import { PinIcon } from "./icons";
 
 const IDLE: CellState = { status: "idle", message: "" };
@@ -80,6 +80,8 @@ export function SlotHeader({
         {!isUndecided(slot.dayOfWeek) && (
           <span className="slot-badge tabular">{slot.startTime}</span>
         )}
+
+        <RunModeBadge slot={slot} />
 
         {/*
           공대가 건 컷. 이름·시각과 섞이지 않게 뱃지로 갈라 둔다.
