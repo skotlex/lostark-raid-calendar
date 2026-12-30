@@ -122,8 +122,8 @@ export interface GoldShare {
 /**
  * 이 캐릭터가 이 레이드에서 받을 골드. 주간 한도는 따지지 않는다(homeworkOrder.ts).
  *
- * `solo`는 미정 슬롯이다. 혼자 도는 칸이라 게임의 동료 모드이고, 동료 모드는 난이도와
- * 상관없이 전부 귀속이다. **나이트메어만 예외다** — 동료 모드에 없는 난이도라 미정에
+ * `solo`는 동료 모드로 도는가이다. 미정 슬롯의 기본값이고, 사람이 파티로 바꿔 두면
+ * false다(`Assignment.partyMode`). 동료 모드는 난이도와 상관없이 전부 귀속이다. **나이트메어만 예외다** — 동료 모드에 없는 난이도라 미정에
  * 적혀 있어도 파티로 간 것이다.
  */
 export function goldFor(
@@ -139,6 +139,24 @@ export function goldFor(
 
   const allBound = kind === "bound" || (solo && difficulty?.trim() !== "나이트메어");
   return { total: reward.clearGold, bound: allBound ? reward.clearGold : reward.boundGold };
+}
+
+/**
+ * 동료냐 파티냐로 이 캐릭터의 골드가 갈리는가.
+ *
+ * 갈리지 않으면 고르는 버튼을 내걸지 않는다. 지평의 성당·노말은 파티로 가도 전부
+ * 귀속이고, 나이트메어는 동료 모드가 없으며, 골드 획득 캐릭터가 아니면 어느 쪽이든 같다.
+ * 눌러도 숫자가 그대로인 버튼은 고장으로 읽힌다.
+ */
+export function modeMatters(
+  raidName: string,
+  difficulty: string | null | undefined,
+  kind: GoldKind,
+): boolean {
+  return (
+    goldFor(raidName, difficulty, kind, true).bound !==
+    goldFor(raidName, difficulty, kind, false).bound
+  );
 }
 
 /**

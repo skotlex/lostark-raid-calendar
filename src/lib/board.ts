@@ -259,7 +259,7 @@ async function carryOverGroup(
       weekStart: prev,
       slotId: { in: pending.map((s) => s.id) },
     },
-    select: { slotId: true, position: true, characterId: true, pinned: true },
+    select: { slotId: true, position: true, characterId: true, pinned: true, partyMode: true },
   });
 
   const keepAll = new Set(pending.filter((s) => s.keepRoster).map((s) => s.id));
@@ -272,6 +272,8 @@ async function carryOverGroup(
       characterId: a.characterId,
       // 핀은 한 번 꽂으면 계속 유지된다.
       pinned: a.pinned,
+      // 도는 방식은 주차가 바뀌어도 같다. 숙제 순서와 수령 표시는 넘기지 않는다.
+      partyMode: a.partyMode,
     }));
 
   if (rows.length > 0) {
@@ -785,6 +787,13 @@ export async function assignByName(params: {
       if (!taken || taken.characterId === character.id) seat = supSeat;
     }
   }
+
+  // 다른 캐릭터로 갈아 끼우면 앞사람이 숙제 화면에서 정한 값은 뜻을 잃는다.
+  // 같은 이름을 다시 넣은 것이면 그대로 둔다.
+  await prisma.assignment.updateMany({
+    where: { slotId, weekStart, position: seat, characterId: { not: character.id } },
+    data: { homeworkOrder: null, homeworkDone: false, partyMode: false },
+  });
 
   await prisma.assignment.upsert({
     where: { slotId_weekStart_position: { slotId, weekStart, position: seat } },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { belowLevelCut, belowPowerCut, canEnter } from "./entryCut";
-import { goldFor, raidEntryCut, raidReward } from "./raidRewards";
+import { goldFor, modeMatters, raidEntryCut, raidReward } from "./raidRewards";
 import { RAID_PRESETS } from "./raids";
 
 describe("레이드 보상 표", () => {
@@ -37,6 +37,20 @@ describe("귀속 골드", () => {
   it("못 받는 캐릭터는 0이고 모르는 레이드는 null이다", () => {
     expect(goldFor("벨가르딘", "마스터", "none", false)).toEqual({ total: 0, bound: 0 });
     expect(goldFor("없는 레이드", "하드", "full", false).total).toBeNull();
+  });
+
+  it("동료/파티는 골드가 갈리는 레이드에서만 고른다", () => {
+    expect(modeMatters("벨가르딘", "하드", "full")).toBe(true);
+    expect(modeMatters("세르카", "마스터", "full")).toBe(true);
+    // 파티로 가도 전부 귀속이다
+    expect(modeMatters("지평의 성당", "마스터", "full")).toBe(false);
+    expect(modeMatters("벨가르딘", "노말", "full")).toBe(false);
+    // 동료 모드가 없다
+    expect(modeMatters("벨가르딘", "나이트메어", "full")).toBe(false);
+    // 골드 획득 캐릭터가 아니면 어느 쪽이든 같다
+    expect(modeMatters("벨가르딘", "하드", "bound")).toBe(false);
+    expect(modeMatters("벨가르딘", "하드", "none")).toBe(false);
+    expect(modeMatters("없는 레이드", "하드", "full")).toBe(false);
   });
 
   it("귀속은 합계를 넘지 않는다", () => {

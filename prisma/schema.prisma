@@ -263,6 +263,13 @@ model Assignment {
   ///
   /// 승계할 때 복사하지 않는다(board.ts). 주차가 바뀌면 다시 안 한 숙제다.
   homeworkDone   Boolean  @default(false)
+  /// **미정 슬롯 전용.** 동료 모드가 아니라 파티로 도는 레이드라는 표시.
+  ///
+  /// 미정은 혼자 도는 칸이라 기본은 동료 모드이고 골드가 전부 귀속이다(raidRewards.ts).
+  /// 요일을 못 정한 채 공개 파티로 가는 사람은 이 값을 켜야 거래 가능한 몫이 잡힌다.
+  ///
+  /// 위의 둘과 달리 **승계할 때 복사한다.** 한 주의 진행이 아니라 도는 방식이다.
+  partyMode      Boolean  @default(false)
   note           String?
   /// 넣은 사람의 디스코드 길드 닉네임. 폼이 아니라 세션에서 읽는다(CLAUDE.md 4장).
   createdByLabel String?

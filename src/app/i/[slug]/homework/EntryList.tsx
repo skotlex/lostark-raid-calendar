@@ -9,7 +9,12 @@ import { difficultyTone } from "@/lib/raids";
 import { dayName, isUndecided } from "@/lib/week";
 
 import { GripIcon } from "../icons";
-import { type HomeworkState, claimHomeworkAction, reorderHomeworkAction } from "./actions";
+import {
+  type HomeworkState,
+  claimHomeworkAction,
+  reorderHomeworkAction,
+  setPartyModeAction,
+} from "./actions";
 
 const IDLE: HomeworkState = { status: "idle", message: "" };
 
@@ -120,6 +125,10 @@ export function EntryList({
    */
   const [claimState, claim, claiming] = useActionState(claimHomeworkAction, IDLE);
   const [claimingSlot, setClaimingSlot] = useState<string | null>(null);
+
+  /* 미정 줄의 동료/파티. 위쪽 합계까지 움직이므로 같은 이유로 낙관적으로 그리지 않는다. */
+  const [modeState, saveMode, savingMode] = useActionState(setPartyModeAction, IDLE);
+  const [modeSlot, setModeSlot] = useState<string | null>(null);
 
   const serverOrder = entries.map((e) => e.slotId).join(",");
   /*
@@ -284,6 +293,18 @@ export function EntryList({
     data.set("done", entry.done ? "" : "1");
     setClaimingSlot(entry.slotId);
     startTransition(() => claim(data));
+  }
+
+  /** 미정 줄을 동료 모드와 파티 사이에서 바꾼다. */
+  function setMode(entry: HomeworkEntry, party: boolean) {
+    if (entry.partyMode === party) return;
+    const data = new FormData();
+    data.set("slug", slug);
+    data.set("characterId", characterId);
+    data.set("slotId", entry.slotId);
+    data.set("party", party ? "1" : "");
+    setModeSlot(entry.slotId);
+    startTransition(() => saveMode(data));
   }
 
   /**
@@ -505,6 +526,44 @@ export function EntryList({
               </span>
 
               {/*
+                동료 모드로 도는지 파티로 가는지. 귀속 몫이 갈리는 미정 줄에만 선다.
+
+                버튼 하나로 뒤집지 않고 둘을 나란히 둔다. "파티"라고만 적힌 버튼은
+                지금 파티라는 뜻인지 누르면 파티가 된다는 뜻인지 알 수 없다.
+                pointerdown을 끊는 이유는 아래 보상 수령과 같다.
+              */}
+              {entry.modeSelectable && (
+                <span
+                  role="group"
+                  aria-label={`${entry.label} 도는 방식`}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className="inline-flex overflow-hidden rounded border border-border text-[11px]"
+                >
+                  {[false, true].map((party) => (
+                    <button
+                      key={party ? "party" : "solo"}
+                      type="button"
+                      aria-pressed={entry.partyMode === party}
+                      onClick={() => setMode(entry, party)}
+                      disabled={savingMode && modeSlot === entry.slotId}
+                      title={
+                        party
+                          ? "파티로 갑니다. 골드 일부를 거래 가능으로 받습니다"
+                          : "동료 모드로 혼자 돕니다. 골드를 전부 귀속으로 받습니다"
+                      }
+                      className={`cursor-pointer px-1.5 py-px transition-colors disabled:opacity-50 ${
+                        entry.partyMode === party
+                          ? `bg-surface-2 ${entry.done ? "text-text-faint" : "font-medium text-text"}`
+                          : "text-text-faint hover:text-text-dim"
+                      }`}
+                    >
+                      {party ? "파티" : "동료"}
+                    </button>
+                  ))}
+                </span>
+              )}
+
+              {/*
                 미정 줄만 갖는 손 체크. 요일 뱃지 바로 오른쪽이라 "미정이라서 여기에
                 이게 있다"가 나란히 읽힌다.
 
@@ -616,8 +675,10 @@ export function EntryList({
         {/* 저장은 조용히 끝난다. 실패만 말한다. 순서가 서버와 어긋난 채 남기 때문이다. */}
         {state.status === "error" && <p className="text-danger">{state.message}</p>}
         {claimState.status === "error" && <p className="text-danger">{claimState.message}</p>}
+        {modeState.status === "error" && <p className="text-danger">{modeState.message}</p>}
         {saving && <p className="sr-only">순서를 저장하는 중입니다</p>}
         {claiming && <p className="sr-only">보상 수령을 저장하는 중입니다</p>}
+        {savingMode && <p className="sr-only">도는 방식을 저장하는 중입니다</p>}
       </div>
     </>
   );
