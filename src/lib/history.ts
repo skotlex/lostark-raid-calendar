@@ -5,6 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { type HistoryPeriod, periodRange } from "./historyPeriod";
 import { positionLabel } from "./positions";
 import { prisma } from "./prisma";
+import { dayNameFull } from "./week";
 
 /**
  * 편집 이력.
@@ -115,6 +116,10 @@ function describe(action: string, detail: Detail): string {
       return `요일표의 ${raid} 수정`;
     case "slot_archive":
       return `요일표에서 ${raid} 내림`;
+    case "slot_reorder": {
+      const day = detail.dayOfWeek;
+      return join("요일표", typeof day === "number" ? dayNameFull(day) : "", "순서 변경");
+    }
     case "slot_keep":
       return `${raid} 전원 고정 ${detail.keepRoster ? "켬" : "끔"}`;
     case "character_add": {
@@ -163,6 +168,7 @@ const ACTIONS = [
   "slot_create",
   "slot_update",
   "slot_archive",
+  "slot_reorder",
   "slot_keep",
   "character_add",
   "member_claim",

@@ -3,7 +3,7 @@ import { listSlots } from "@/lib/slots";
 import { compareWeekDay, dayNameFull } from "@/lib/week";
 
 import { SlotForm } from "./SlotForm";
-import { SlotRow } from "./SlotRow";
+import { SlotList } from "./SlotList";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +32,10 @@ export default async function SlotsPage({ params }: PageProps<"/i/[slug]/slots">
           요일을 <b className="font-medium text-text">미정</b>으로 두면 시간을 잡지 않고
           숙제 관리에만 올릴 수 있습니다. 약속 없이 혼자 도는 레이드에 쓰세요.
         </p>
+        <p className="mt-1 text-sm text-text-dim">
+          줄을 끌어 같은 요일 안에서 순서를 바꿀 수 있습니다. 편성표에도 같은 순서로
+          보입니다. 요일을 옮기려면 수정을 눌러 주세요.
+        </p>
       </div>
 
       <section className="rounded border border-border bg-surface p-4">
@@ -53,11 +57,7 @@ export default async function SlotsPage({ params }: PageProps<"/i/[slug]/slots">
                   {byDay.get(day)!.length}
                 </span>
               </h2>
-              <ul className="space-y-1.5">
-                {byDay.get(day)!.map((slot) => (
-                  <SlotRow key={slot.id} slug={slug} slot={slot} />
-                ))}
-              </ul>
+              <SlotList slug={slug} slots={byDay.get(day)!} />
             </section>
           ))}
         </div>

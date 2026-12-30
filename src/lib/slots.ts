@@ -6,6 +6,7 @@ import { logEvent } from "./history";
 import { UNDECIDED, isEditableWeek, isUndecided, liveWeekForDay } from "./week";
 import { DEFAULT_PARTY_SIZE, type PartySize, isPartySize } from "./positions";
 import { prisma } from "./prisma";
+import { insertByTime, mergeOrder } from "./slotOrder";
 import { raidEntryCut } from "./raidRewards";
 import {
   MAX_SCORE_CUT,
@@ -99,12 +100,72 @@ export function toSlotView(row: SlotRow): SlotView {
   };
 }
 
+/**
+ * 슬롯을 세우는 순서. 요일표와 편성표·고정 현황이 함께 쓴다.
+ *
+ * 끌어 놓은 순서가 시각보다 먼저다(slotOrder.ts). 시각은 순서가 겹칠 때만 본다.
+ */
+export const SLOT_ORDER = [
+  { dayOfWeek: "asc" },
+  { sortOrder: "asc" },
+  { startTime: "asc" },
+] satisfies Prisma.RaidSlotOrderByWithRelationInput[];
+
+/** 한 요일의 줄 번호를 이 순서대로 다시 매긴다. 달라진 줄만 쓴다. */
+async function renumber(
+  tx: Prisma.TransactionClient,
+  current: readonly { id: string; sortOrder: number }[],
+  ids: readonly string[],
+): Promise<boolean> {
+  const was = new Map(current.map((s) => [s.id, s.sortOrder]));
+  let changed = false;
+  for (const [index, id] of ids.entries()) {
+    if (was.get(id) === index) continue;
+    await tx.raidSlot.update({ where: { id }, data: { sortOrder: index } });
+    changed = true;
+  }
+  return changed;
+}
+
+function daySlots(tx: Prisma.TransactionClient, instanceId: string, dayOfWeek: number) {
+  return tx.raidSlot.findMany({
+    where: { instanceId, dayOfWeek, archivedAt: null },
+    select: { id: true, startTime: true, sortOrder: true },
+    orderBy: SLOT_ORDER,
+  });
+}
+
+/** 새로 만들었거나 요일·시각이 바뀐 줄을 시각에 맞는 자리에 끼운다. */
+async function placeByTime(
+  tx: Prisma.TransactionClient,
+  instanceId: string,
+  slot: { id: string; dayOfWeek: number; startTime: string },
+): Promise<void> {
+  const current = await daySlots(tx, instanceId, slot.dayOfWeek);
+  await renumber(tx, current, insertByTime(current, slot));
+}
+
+/** 한 요일 안의 순서를 바꾼다. 요일·시각·편성은 건드리지 않는다. */
+export async function reorderSlots(
+  instanceId: string,
+  dayOfWeek: number,
+  slotIds: readonly string[],
+  actorLabel?: string | null,
+): Promise<void> {
+  const changed = await prisma.$transaction(async (tx) => {
+    const current = await daySlots(tx, instanceId, dayOfWeek);
+    return renumber(tx, current, mergeOrder(current.map((s) => s.id), slotIds));
+  });
+  // 남의 화면은 이 한 줄을 보고 다시 그린다(presence.ts). 빠지면 새로고침 전까지 옛 순서다.
+  if (changed) await log(instanceId, "slot_reorder", null, actorLabel, { dayOfWeek });
+}
+
 /** 보관 처리한 슬롯은 뺀다. 과거 주차 기록은 남지만 요일표에는 나오지 않는다. */
 export async function listSlots(instanceId: string): Promise<SlotView[]> {
   const rows = await prisma.raidSlot.findMany({
     where: { instanceId, archivedAt: null },
     select: slotSelect,
-    orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }, { sortOrder: "asc" }],
+    orderBy: SLOT_ORDER,
   });
   return rows.map(toSlotView);
 }
@@ -185,23 +246,20 @@ export async function createSlot(
   actorLabel?: string | null,
 ): Promise<SlotView> {
   validate(input);
-  const last = await prisma.raidSlot.findFirst({
-    where: { instanceId, dayOfWeek: input.dayOfWeek },
-    orderBy: { sortOrder: "desc" },
-    select: { sortOrder: true },
-  });
-
-  const row = await prisma.raidSlot.create({
-    data: {
-      instanceId,
-      sortOrder: (last?.sortOrder ?? -1) + 1,
-      // 이번 주는 이미 승계를 마친 것으로 둔다. 지난 주에 이 슬롯은 없었으니 넘어올
-      // 배정도 없고, 비워두면 board.ts의 승계가 이 슬롯 하나 때문에 한 번 더 돌아
-      // "주간 초기화"가 슬롯을 만들 때마다 한 줄씩 남는다.
-      carriedWeek: liveWeekForDay(input.dayOfWeek),
-      ...normalize(input),
-    },
-    select: slotSelect,
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.raidSlot.create({
+      data: {
+        instanceId,
+        // 이번 주는 이미 승계를 마친 것으로 둔다. 지난 주에 이 슬롯은 없었으니 넘어올
+        // 배정도 없고, 비워두면 board.ts의 승계가 이 슬롯 하나 때문에 한 번 더 돌아
+        // "주간 초기화"가 슬롯을 만들 때마다 한 줄씩 남는다.
+        carriedWeek: liveWeekForDay(input.dayOfWeek),
+        ...normalize(input),
+      },
+      select: slotSelect,
+    });
+    await placeByTime(tx, instanceId, created);
+    return created;
   });
 
   await log(instanceId, "slot_create", row.id, actorLabel, {
@@ -220,15 +278,23 @@ export async function updateSlot(
   actorLabel?: string | null,
 ): Promise<SlotView> {
   validate(input);
-  const result = await prisma.raidSlot.updateMany({
-    where: { id: slotId, instanceId },
-    data: normalize(input),
-  });
-  if (result.count === 0) throw new SlotError("슬롯을 찾을 수 없습니다");
+  const row = await prisma.$transaction(async (tx) => {
+    const before = await tx.raidSlot.findFirst({
+      where: { id: slotId, instanceId },
+      select: { dayOfWeek: true, startTime: true },
+    });
+    if (!before) throw new SlotError("슬롯을 찾을 수 없습니다");
 
-  const row = await prisma.raidSlot.findUniqueOrThrow({
-    where: { id: slotId },
-    select: slotSelect,
+    const updated = await tx.raidSlot.update({
+      where: { id: slotId },
+      data: normalize(input),
+      select: slotSelect,
+    });
+    // 난이도나 컷만 고쳤으면 끌어 놓은 자리를 지킨다.
+    if (before.dayOfWeek !== updated.dayOfWeek || before.startTime !== updated.startTime) {
+      await placeByTime(tx, instanceId, updated);
+    }
+    return updated;
   });
 
   await log(instanceId, "slot_update", row.id, actorLabel, {

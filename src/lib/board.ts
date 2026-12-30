@@ -28,7 +28,7 @@ import {
   positionKind,
   positionLabel,
 } from "./positions";
-import { type SlotView, toSlotView } from "./slots";
+import { SLOT_ORDER, type SlotView, toSlotView } from "./slots";
 import {
   MISSING_SYNERGY_WARNING,
   type PartySynergy,
@@ -351,7 +351,7 @@ export async function getBoard(
         },
       },
     },
-    orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }, { sortOrder: "asc" }],
+    orderBy: SLOT_ORDER,
   });
 
   // 주간 제한은 하나뿐이고 **캐릭터마다** 걸린다.
@@ -1143,7 +1143,7 @@ export async function listPinned(instanceId: string): Promise<PinnedEntry[]> {
         select: { weekStart: true, position: true, character: { select: { name: true } } },
       },
     },
-    orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
+    orderBy: SLOT_ORDER,
   });
 
   const entries: PinnedEntry[] = [];

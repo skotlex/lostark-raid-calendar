@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { type HTMLAttributes, type KeyboardEvent, useActionState, useState } from "react";
 
 import { raidEntryCut } from "@/lib/raidRewards";
 import { raidLabel } from "@/lib/raids";
@@ -10,6 +10,7 @@ import { dayName, isUndecided } from "@/lib/week";
 import { type SlotState, archiveSlotAction } from "./actions";
 import { ConfirmButton } from "../ConfirmButton";
 import { CutBadge, DifficultyBadge } from "../CutBadges";
+import { GripIcon } from "../icons";
 import { SlotForm } from "./SlotForm";
 
 const IDLE: SlotState = { status: "idle", message: "" };
@@ -17,7 +18,26 @@ const IDLE: SlotState = { status: "idle", message: "" };
 /** 정해진 것이 없는 칸. 폼의 잠긴 시간 칸과 같은 표시다. */
 const NO_VALUE = "-";
 
-export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
+/** 끌기에 필요한 것. 순서는 목록이 들고 있다(SlotList). */
+export interface SlotDrag {
+  active: boolean;
+  row: Pick<
+    HTMLAttributes<HTMLElement>,
+    "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel"
+  >;
+  onKeyDown: (e: KeyboardEvent) => void;
+}
+
+export function SlotRow({
+  slug,
+  slot,
+  drag,
+}: {
+  slug: string;
+  slot: SlotView;
+  /** 옮길 곳이 없으면(한 줄뿐이면) null */
+  drag: SlotDrag | null;
+}) {
   const [editing, setEditing] = useState(false);
   const [archiveState, archive, archiving] = useActionState(archiveSlotAction, IDLE);
 
@@ -32,7 +52,25 @@ export function SlotRow({ slug, slot }: { slug: string; slot: SlotView }) {
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border bg-surface px-3 py-2">
+    <li
+      {...drag?.row}
+      className={`group flex flex-wrap items-center gap-x-3 gap-y-1 rounded border px-3 py-2 ${
+        drag?.active ? "border-accent/40 bg-accent/10" : "border-border bg-surface"
+      } ${drag ? "cursor-grab select-none active:cursor-grabbing" : ""}`}
+    >
+      {/* touch-none이 있어야 손가락으로 끌 때 화면이 따라 내려가지 않는다. */}
+      {drag && (
+        <button
+          type="button"
+          data-grip
+          onKeyDown={drag.onKeyDown}
+          title="끌어서 순서를 바꿉니다"
+          aria-label={`${raidLabel(slot.raidName, slot.difficulty)} 순서 바꾸기. 위아래 화살표로 옮깁니다`}
+          className="-my-1 -mr-1.5 -ml-1.5 flex shrink-0 cursor-grab touch-none py-1 text-text-faint transition-colors group-hover:text-text-dim active:cursor-grabbing"
+        >
+          <GripIcon />
+        </button>
+      )}
       {/*
         미정 줄은 두 칸 모두 "-"다. 요일도 시각도 정해진 것이 없고, 어느 무리인지는
         바로 위의 "미정" 제목이 이미 말한다. 칸을 없애지는 않는다. 없애면 그 줄만
