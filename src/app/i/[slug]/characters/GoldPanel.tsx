@@ -13,7 +13,9 @@ export interface GoldCharacter {
   id: string;
   name: string;
   className: string | null;
+  /** 자동 여섯을 고르는 기준(goldEarners.ts). 줄에는 전투력을 적는다 */
   itemLevel: number | null;
+  combatPower: number | null;
   goldEarner: boolean | null;
 }
 
@@ -182,7 +184,7 @@ function GoldForm({
                   {character.className ?? "?"}
                 </span>
                 <span className="shrink-0 text-xs tabular text-text-faint">
-                  {character.itemLevel?.toFixed(2) ?? "-"}
+                  {character.combatPower?.toFixed(2) ?? "-"}
                 </span>
               </label>
             </li>
