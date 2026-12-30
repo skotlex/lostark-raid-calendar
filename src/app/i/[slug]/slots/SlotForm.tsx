@@ -119,8 +119,8 @@ export function SlotForm({
   const noTime = isUndecided(dayOfWeek);
 
   /*
-   * 동료 모드로도 갈 수 있는 자리에서만 고른다. 나머지는 파티로 잠근다.
-   * 시간 칸과 같은 이유로 감추지 않는다. 요일마다 폼 모양이 달라진다.
+   * 동료/파티는 미정에서만 묻는다. 요일이 있으면 늘 파티라 칸 자체를 두지 않는다.
+   * 미정이라도 나이트메어는 동료 모드에 없어 파티로 잠근다.
    */
   const soloAllowed = canRunSolo(dayOfWeek, difficulty);
 
@@ -236,23 +236,25 @@ export function SlotForm({
         />
       </Field>
 
-      <Field label="방식">
-        <select
-          name="partyMode"
-          disabled={!soloAllowed}
-          value={!soloAllowed || partyMode ? "1" : ""}
-          onChange={(e) => setPartyMode(e.target.value === "1")}
-          title={
-            soloAllowed
-              ? "동료는 골드를 전부 귀속으로 받고, 파티는 일부를 거래 가능으로 받습니다"
-              : "요일이 정해진 레이드와 나이트메어는 파티로만 갑니다"
-          }
-          className={`w-20 ${CONTROL} disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-faint`}
-        >
-          <option value="">동료</option>
-          <option value="1">파티</option>
-        </select>
-      </Field>
+      {noTime && (
+        <Field label="방식">
+          <select
+            name="partyMode"
+            disabled={!soloAllowed}
+            value={!soloAllowed || partyMode ? "1" : ""}
+            onChange={(e) => setPartyMode(e.target.value === "1")}
+            title={
+              soloAllowed
+                ? "동료는 골드를 전부 귀속으로 받고, 파티는 일부를 거래 가능으로 받습니다"
+                : "나이트메어는 파티로만 갑니다"
+            }
+            className={`w-20 ${CONTROL} disabled:cursor-not-allowed disabled:bg-surface-2 disabled:text-text-faint`}
+          >
+            <option value="">동료</option>
+            <option value="1">파티</option>
+          </select>
+        </Field>
+      )}
 
       {/*
         컷은 숫자만 받는다. 부등호는 편성표가 붙이므로(scoreCut.ts) "5000 이상"처럼
