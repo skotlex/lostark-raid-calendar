@@ -18,7 +18,7 @@ import { getSynergies, synergyLabel } from "@/lib/synergy";
 
 import { LanePin } from "./LanePin";
 import { NameInput } from "./NameInput";
-import { useBubble, useReveal } from "./Reveal";
+import { useBubble, useCopyName, useReveal } from "./Reveal";
 import { presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { SlotHeader } from "./SlotHeader";
 import { useSpecView } from "./SpecViewContext";
@@ -452,7 +452,7 @@ function Row({
  * 값 칸 하나. 잘려 있으면 눌러서 펼친다(Reveal.tsx).
  *
  * 이 칸들에는 누르는 일이 따로 없어 탭을 그대로 쓴다. 이름 칸만 다르다 — 거기는
- * 탭이 편집을 여는 자리라 꾹 누르는 쪽으로 비켜 둔다.
+ * 탭이 복사다(useCopyName).
  */
 function ValueCell({
   text,
@@ -673,7 +673,7 @@ function HeadCell({
  * 빈 칸의 입력창은 테두리 없이 둔다. 상자를 그리면 그 줄만 키가 커져 표가 어긋나고,
  * 여덟 칸이 모두 비어 있을 때는 상자 여덟 개가 늘어서 표가 입력 폼처럼 보인다.
  *
- * **차 있는 칸도 이름을 눌러 그 자리에서 고쳐 쓴다.** 사람을 바꾸려면 x로 비우고 다시
+ * **차 있는 칸도 이름을 두 번 눌러 그 자리에서 고쳐 쓴다.** 사람을 바꾸려면 x로 비우고 다시
  * 치는 두 걸음이었다. 표는 칸을 눌러 덮어쓰는 것이 몸에 익은 모양이고 시트에서도
  * 그랬다. 걸음이 하나 줄기도 하지만, 비워 놓고 새로 칠 이름이 생각나지 않아 칸만
  * 비는 일이 없어지는 쪽이 크다. x는 그대로 둔다. 빼기만 할 때는 그쪽이 맞다.
@@ -713,7 +713,7 @@ function NameCell({
   editable: boolean;
 }) {
   const [assignState, assign, assigning] = useActionState(assignAction, IDLE);
-  /** 차 있는 칸을 눌러 입력을 연 상태. 빈 칸은 늘 입력이라 이 값과 상관없다. */
+  /** 차 있는 칸을 두 번 눌러 입력을 연 상태. 빈 칸은 늘 입력이라 이 값과 상관없다. */
   const [editing, setEditing] = useState(false);
   // 표식은 머리글에 서지만 알림은 여기서도 보낸다. 이름을 치는 자리가 여기다.
   const focusProps = useFocusReport(slotId, presenceKey ?? cell.position);
@@ -791,11 +791,10 @@ function NameCell({
 /**
  * 이름 줄 — 이름과 경고 표시.
  *
- * **잘린 이름은 꾹 눌러 펼친다.** 짧게 누르는 것은 이미 편집 열기에 쓰이고 있어 그
- * 자리를 뺏을 수 없다. 좁은 화면에서는 칸이 한 뼘이라 긴 닉네임이 몇 글자로 끊기는데,
- * 터치에는 hover가 없어 그대로 두면 끝까지 읽을 길이 아예 없다(Reveal.tsx).
+ * **한 번 누르면 복사, 두 번 누르면 편집이다.** 두 번 누를 때도 첫 클릭에 복사가 먼저
+ * 되지만 해가 없다. 그걸 막으려고 두 번째 클릭을 기다리면 복사가 매번 굼떠진다.
  *
- * 고칠 수 없는 화면(굳은 주차)에서는 탭이 비어 있으므로 짧게 눌러 펼친다.
+ * 잘린 이름은 복사됨 말풍선이 끝까지 보여준다(Reveal.tsx).
  */
 function CharacterName({
   name,
@@ -804,10 +803,10 @@ function CharacterName({
 }: {
   name: string;
   warnings: string[];
-  /** 없으면 고칠 수 없는 화면이다. 그때는 탭이 곧 펼치기다 */
+  /** 없으면 고칠 수 없는 화면이다. 그때는 복사만 된다 */
   onEdit?: () => void;
 }) {
-  const reveal = useReveal(name, onEdit ? "hold" : "tap");
+  const copy = useCopyName(name);
   const warned = warnings.length > 0;
 
   return (
@@ -819,23 +818,21 @@ function CharacterName({
     */
     <div className="board-name">
       {warned && <WarnBadge warnings={warnings} />}
-      {onEdit ? (
-        <button
-          {...reveal.props}
-          type="button"
-          onClick={reveal.guard(onEdit)}
-          className="board-name-edit truncate"
-          title={`${name} — 눌러서 다른 캐릭터로 바꿉니다`}
-        >
-          {name}
-        </button>
-      ) : (
-        <span {...reveal.props} className="truncate">
-          {name}
-        </span>
-      )}
+      <button
+        {...copy.props}
+        type="button"
+        onDoubleClick={onEdit}
+        className="board-name-copy truncate"
+        title={
+          onEdit
+            ? `${name} — 누르면 복사하고, 두 번 누르면 다른 캐릭터로 바꿉니다`
+            : `${name} — 누르면 복사합니다`
+        }
+      >
+        {name}
+      </button>
       {warned && <WarnBadge warnings={warnings} />}
-      {reveal.bubble}
+      {copy.bubble}
     </div>
   );
 }

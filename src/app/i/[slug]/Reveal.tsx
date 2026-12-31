@@ -18,9 +18,6 @@ const MARGIN = 8;
 /** 저절로 닫히기까지. 닫는 법을 따로 알려주지 않아도 되고, 오래 떠 있으면 아래를 가린다. */
 const CLOSE_MS = 3000;
 
-/** 이만큼 누르고 있으면 꾹 누른 것으로 친다. */
-const HOLD_MS = 450;
-
 /**
  * 열려 있는 말풍선은 화면에 하나뿐이다.
  *
@@ -151,95 +148,66 @@ function clipped(el: HTMLElement): boolean {
  * 화면에서는 아무 일도 일어나지 않는다.
  *
  * `title`은 그대로 둔다. 마우스에는 이미 답하고 있던 방법이라 뺄 이유가 없다.
- *
- * @param trigger 탭이 이미 다른 일에 쓰이는 자리(표의 이름 칸 = 편집 열기)는 `hold`다.
- *   짧게 누르면 하던 일이 그대로 열리고, 꾹 누르면 글자가 뜬다.
  */
-export function useReveal(text: string, trigger: "tap" | "hold" = "tap") {
+export function useReveal(text: string) {
   const bubble = useBubble();
   const [wide, setWide] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** 방금 꾹 눌러 열었나. 뒤따라오는 클릭 한 번을 삼키는 데 쓴다 */
-  const held = useRef(false);
-
-  const stop = useCallback(() => {
-    if (timer.current !== null) clearTimeout(timer.current);
-    timer.current = null;
-  }, []);
-
-  useEffect(() => stop, [stop]);
 
   /** 커서 모양을 정하려고 미리 잰다. 손가락에는 hover가 없어 누를 때 다시 잰다. */
   function measure(e: PointerEvent<HTMLElement> | MouseEvent<HTMLElement>) {
     setWide(clipped(e.currentTarget));
   }
 
-  const common = {
+  const props = {
     title: text,
     onPointerEnter: measure,
     "data-reveal": "",
     "data-clipped": wide ? "" : undefined,
-  };
-
-  const props =
-    trigger === "hold"
-      ? {
-          ...common,
-          "data-hold": "",
-          onPointerDown: (e: PointerEvent<HTMLElement>) => {
-            held.current = false;
-            /*
-             * 마우스는 재지 않는다.
-             *
-             * 손가락에 길이 없어 만든 장치인데, 마우스에서까지 시간을 재면 천천히
-             * 누른 클릭이 편집 대신 말풍선이 된다. 마우스에는 얹기만 해도 뜨는
-             * 제목이 이미 있다.
-             */
-            if (e.pointerType === "mouse") return;
-
-            // currentTarget은 핸들러가 끝나면 비므로 지금 붙잡아 둔다.
-            const target = e.currentTarget;
-            stop();
-            timer.current = setTimeout(() => {
-              if (!clipped(target)) return;
-              held.current = true;
-              setWide(true);
-              bubble.open(target);
-            }, HOLD_MS);
-          },
-          onPointerUp: stop,
-          onPointerLeave: stop,
-          onPointerCancel: stop,
-          // 꾹 누르면 브라우저가 제 메뉴를 띄운다. 그 자리를 말풍선이 쓴다.
-          onContextMenu: (e: MouseEvent<HTMLElement>) => e.preventDefault(),
-        }
-      : {
-          ...common,
-          onClick: (e: MouseEvent<HTMLElement>) => {
-            const target = e.currentTarget;
-            if (bubble.isOpen) {
-              bubble.close();
-              return;
-            }
-            const on = clipped(target);
-            setWide(on);
-            if (on) bubble.open(target);
-          },
-        };
-
-  /**
-   * 꾹 눌러 펼친 뒤에는 클릭이 한 번 따라온다. 그대로 두면 글자를 읽으려 눌렀는데
-   * 편집까지 열린다. 원래 하던 일을 이걸로 감싼다.
-   */
-  function guard<E>(fn: (e: E) => void) {
-    return (e: E) => {
-      if (held.current) {
-        held.current = false;
+    onClick: (e: MouseEvent<HTMLElement>) => {
+      const target = e.currentTarget;
+      if (bubble.isOpen) {
+        bubble.close();
         return;
       }
-      fn(e);
-    };
+      const on = clipped(target);
+      setWide(on);
+      if (on) bubble.open(target);
+    },
+  };
+
+  return { props, bubble: bubble.render(text) };
+}
+
+/**
+ * 닉네임을 눌러 복사한다.
+ *
+ * 말풍선에 이름을 함께 적는다. 무엇이 복사됐는지 확인되고, 좁은 칸에서 잘린 이름을
+ * 끝까지 읽는 길도 겸한다 — 그래서 이름에는 useReveal을 따로 걸지 않는다.
+ *
+ * 복사가 막히면(https가 아닌 주소, 권한 거부) 됐다고 하지 않고 그대로 알린다.
+ */
+export function useCopyName(name: string) {
+  const bubble = useBubble();
+  const [copied, setCopied] = useState(true);
+
+  async function onClick(e: MouseEvent<HTMLElement>) {
+    // currentTarget은 핸들러가 끝나면 비므로 기다리기 전에 붙잡아 둔다.
+    const target = e.currentTarget;
+    let ok = true;
+    try {
+      await navigator.clipboard.writeText(name);
+    } catch {
+      ok = false;
+    }
+    setCopied(ok);
+    bubble.open(target);
   }
 
-  return { props, guard, bubble: bubble.render(text) };
+  return {
+    props: { onClick, "data-copy": "" },
+    bubble: bubble.render(
+      copied ? `${name} 복사됨` : `${name} — 복사하지 못했습니다`,
+      copied ? undefined : "danger",
+    ),
+  };
 }
