@@ -1742,7 +1742,7 @@ default privileges라 `prisma db push`로 표를 세우는 것만으로 PostgRES
 [x] 요일표 순서를 끌어 옮기기
 [ ] 배포 뒤 `RaidSlot.supScoreCut`·`Assignment.partyMode` 컬럼 제거
 [ ] 2027-01-06 밸런스 패치 뒤 시너지 수치 재확인
-[ ] 트레이서 직업 문장 (rloa.gg에 아직 없다)
+[x] 트레이서 직업 문장
 ```
 
 ---
