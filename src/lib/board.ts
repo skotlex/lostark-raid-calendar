@@ -394,6 +394,9 @@ export async function getBoard(
     const byPosition = new Map(assignments.map((a) => [a.position, a]));
     const undecided = isUndecided(view.dayOfWeek);
     const entryCut = raidEntryCut(view.raidName, view.difficulty);
+    // 인원을 8에서 4로 줄이면 2파티 배정이 화면 밖에 남는다. 안 보이는 사람과 겹친다고
+    // 하면 무엇을 빼야 하는지 알 수 없으므로 화면에 서는 자리만 견준다.
+    const seated = assignments.filter((a) => isValidPosition(a.position, view.partySize));
 
     function toCell(position: string): CellView {
       const assignment = byPosition.get(position);
@@ -455,6 +458,23 @@ export async function getBoard(
       if (elsewhere.length > 0) {
         const where = elsewhere.map((seat) => seatBrief(seat, slot.id)).join(", ");
         warnings.push(`이 캐릭터가 이번 주 같은 레이드에 중복 (${where})`);
+      }
+
+      // 한 사람이 같은 공대에 캐릭터를 둘 이상 넣었다. 혼자서 둘을 동시에 몰 수 없다.
+      //
+      // 파티가 달라도 센다. 8인은 두 파티가 함께 들어가므로 옆 파티로 옮겨도 그대로다.
+      // 미정은 각자 따로 도는 칸이라 여럿이 서는 것이 정상이다. 소속이 없는 캐릭터는
+      // 누구 것인지 모르므로 지나간다. 같은 캐릭터가 겹친 것은 위의 중복 경고가 말한다.
+      if (!undecided && character.memberId) {
+        const siblings = seated
+          .filter(
+            (a) =>
+              a.character.memberId === character.memberId && a.character.id !== character.id,
+          )
+          .map((a) => a.character.name);
+        if (siblings.length > 0) {
+          warnings.push(`같은 사람의 캐릭터가 이 공대에 중복 (${siblings.join(", ")})`);
+        }
       }
 
       // 시너지 트라이포드를 안 찍었다. 막지 않고 알리기만 한다(CLAUDE.md 3.4).
