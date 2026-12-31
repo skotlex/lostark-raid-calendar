@@ -20,7 +20,7 @@ import { CloseIcon, PinIcon } from "./icons";
 import { NameInput } from "./NameInput";
 import { CellPresence, presenceColor, useCellViewers, useFocusReport } from "./Presence";
 import { PortraitCard } from "./Portrait";
-import { useCopyName } from "./Reveal";
+import { useCopyName, useReveal } from "./Reveal";
 import { useSpecView } from "./SpecViewContext";
 import { LAG_NOTE, specLabel, specLag, specValue } from "./specView";
 import {
@@ -436,8 +436,10 @@ export function Cell({
 /**
  * 카드의 닉네임.
  *
- * 누르면 복사된다. 긴 닉네임은 칸 폭에 걸려 잘리는데, 복사됨 말풍선이 이름을 함께
- * 적으므로 터치에서도 끝까지 읽힌다(Reveal.tsx).
+ * 긴 닉네임은 칸 폭에 걸려 잘린다. 마우스에는 제목(title)이 답해 왔지만 터치에는
+ * hover가 없어 끝까지 읽을 길이 아예 없었다. 잘렸을 때만 눌러서 펼친다(Reveal.tsx).
+ *
+ * 우클릭하면 복사된다(useCopyName).
  *
  * **버튼으로 만들지 않는다.** 카드는 통째로 끄는 자리라, 폼 요소를 한가운데 얹으면
  * 그 위에서 시작한 끌기가 브라우저마다 다르게 처리된다. 누를 수 있다는 것은 손 모양
@@ -448,17 +450,20 @@ export function Cell({
  * 있는 글자와 달라 무엇을 읽은 것인지 흐려진다.
  */
 function CardName({ name }: { name: string }) {
+  const reveal = useReveal(name);
   const copy = useCopyName(name);
 
   return (
     <>
       <span
+        {...reveal.props}
         {...copy.props}
         className="char-name block truncate"
-        title={`${name} — 누르면 복사합니다`}
+        title={`${name} — 우클릭하면 복사합니다`}
       >
         {name}
       </span>
+      {reveal.bubble}
       {copy.bubble}
     </>
   );

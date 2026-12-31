@@ -1857,24 +1857,21 @@ button:disabled,
 }
 
 /*
- * 눌러서 복사하는 이름. 두 번 누르면 고쳐 쓴다.
- *
- * 터치에서 두 번 누르면 브라우저가 화면을 확대한다. 편집이 그 동작을 쓰므로 막는다.
+ * 눌러서 고쳐 쓰는 이름.
  *
  * 버튼이지만 버튼처럼 보이지 않아야 한다. 여덟 칸이 한 줄에 늘어서는 표라 칸마다
  * 상자가 뜨면 이름이 아니라 버튼 여덟 개가 먼저 보인다. 글자는 그대로 두고 마우스를
  * 얹었을 때만 답한다. 밑줄로 답하는 이유는 색을 바꾸면 경고색·강조색과 헷갈리기
  * 때문이고, 밑줄이 글자 높이를 늘리지 않아 줄이 흔들리지도 않는다.
  */
-.board-name-copy {
+.board-name-edit {
   min-width: 0;
-  touch-action: manipulation;
   font: inherit;
   font-weight: inherit;
   color: inherit;
 }
 
-.board-name-copy:hover {
+.board-name-edit:hover {
   text-decoration: underline;
   text-decoration-style: dotted;
   text-underline-offset: 2px;
@@ -2073,12 +2070,20 @@ button:disabled,
  *
  * **잘렸을 때만 손 모양이 된다.** 다 보이는 글자에까지 커서가 바뀌면 눌러도 아무 일이
  * 없는 자리가 화면에 널린다.
+ *
+ * 꾹 누르는 자리(표의 이름 칸)는 짧게 누르면 편집이 열린다. 길게 눌러도 글자가
+ * 잡히거나 브라우저 메뉴가 뜨지 않게 막는다 — 그 동작 자리를 말풍선이 쓴다.
  */
-[data-reveal][data-clipped] {
+[data-reveal][data-clipped]:not([data-hold]) {
   cursor: pointer;
 }
 
-/* 닉네임은 언제나 눌러서 복사된다. 카드는 통째로 끄는 자리라 grab을 덮어야 한다. */
+[data-reveal][data-hold] {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* 닉네임은 언제나 손 모양이다. 카드는 통째로 끄는 자리라 grab을 덮어야 한다. */
 [data-copy] {
   cursor: pointer;
 }
